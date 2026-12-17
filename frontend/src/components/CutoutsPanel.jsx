@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { buildCutouts, ROLL_WIDTHS } from "../lib/cutouts.js";
+import { buildAamaDxf } from "../lib/dxfAama.js";
 
 const ROLL_LABELS = { 61: '61 cm (24")', 91.4: '91 cm (36")', 106.7: '107 cm (42")', 152.4: '152 cm (60")' };
 
@@ -29,16 +30,32 @@ export default function CutoutsPanel({ title, orderRef, sizes, piecesBySize, cur
     return next;
   });
 
+  const slug = `${title}`.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  const pickedSizes = () => sizes.filter((s) => chosen.has(s) && piecesBySize[s]?.length);
+
   function make() {
-    const picked = sizes.filter((s) => chosen.has(s) && piecesBySize[s]?.length);
+    const picked = pickedSizes();
     if (!picked.length) return setResult({ error: "Pick at least one size." });
     try {
       const r = buildCutouts({ title, orderRef, sizes: picked.map((label) => ({ label, pieces: piecesBySize[label] })), mode, rollWidth: roll });
-      const slug = `${title}`.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
       download(r.blob, `${slug}-${picked.join("-")}-${mode === "roll" ? `roll-${Math.round(roll)}cm` : "A4"}.pdf`);
       setResult(r);
     } catch (e) {
       setResult({ error: `Couldn't make the PDF: ${e.message}` });
+    }
+  }
+
+  // The same pieces as a DXF-AAMA file, for pattern CAD (Richpeace, Gerber,
+  // Lectra...) and print shops that plot from CAD files.
+  function makeDxf() {
+    const picked = pickedSizes();
+    if (!picked.length) return setResult({ error: "Pick at least one size." });
+    try {
+      const r = buildAamaDxf({ title, orderRef, sizes: picked.map((label) => ({ label, pieces: piecesBySize[label] })) });
+      download(new Blob([r.text], { type: "application/dxf" }), `${slug}-${picked.join("-")}-AAMA.dxf`);
+      setResult({ dxfPieces: r.pieces });
+    } catch (e) {
+      setResult({ error: `Couldn't make the DXF: ${e.message}` });
     }
   }
 
@@ -82,6 +99,14 @@ export default function CutoutsPanel({ title, orderRef, sizes, piecesBySize, cur
       </div>
       <div className="cutouts-row">
         <button className="btn-add btn-inline" onClick={make}>Download PDF</button>
+        <button className="btn-add btn-inline" onClick={makeDxf} title="DXF-AAMA, in millimetres: opens as pattern pieces in pattern CAD (Richpeace, Gerber, Lectra, Optitex, Seamly2D) and at print shops that plot from CAD files.">
+          Download DXF (CAD)
+        </button>
+        {result?.dxfPieces > 0 && (
+          <span className="pm-hint">
+            {result.dxfPieces} piece{result.dxfPieces === 1 ? "" : "s"} in the DXF (AAMA, millimetres): cutting line, sewing line, notches, grainline and fold.
+          </span>
+        )}
         {result?.pages > 0 && (
           <span className="pm-hint">
             {result.pages} page{result.pages === 1 ? "" : "s"}

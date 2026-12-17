@@ -99,6 +99,14 @@ type Mockup struct {
 	Options   draft.ShirtOptions `json:"options"`
 	Sizes     []OrderSize        `json:"sizes"`
 	CreatedAt time.Time          `json:"createdAt"`
+	// GarmentType and Pieces are the revision as it was drafted when it was
+	// saved, so a later change to the drafting formulas (or to the order's
+	// garment type) never changes a saved revision's pattern or cutting
+	// plan. Revisions saved before these were kept have neither and are
+	// redrawn with the current formulas. Pieces is kept in storage only:
+	// API responses leave it out (WithoutPieceSnapshots).
+	GarmentType string                   `json:"garmentType,omitempty"`
+	Pieces      map[string][]draft.Piece `json:"pieces,omitempty"`
 }
 
 // ActualFabric is what cutting the order really used, recorded afterwards so
@@ -154,10 +162,11 @@ func GeneratePieces(garmentType string, sizes []OrderSize, opts draft.ShirtOptio
 	if err != nil {
 		return nil, err
 	}
-	// Blocks are drafted allowance-free; the patterns handed out are the
-	// finished ones, with a cutting line and a grainline.
+	// Blocks are drafted allowance-free; hand edits reshape them, and the
+	// patterns handed out are the finished ones, with a cutting line and a
+	// grainline.
 	for label, ps := range pieces {
-		pieces[label] = draft.FinishAll(ps)
+		pieces[label] = draft.FinishAll(draft.ApplyEdits(ps, opts.Edits))
 	}
 	return pieces, nil
 }
@@ -541,6 +550,12 @@ func (s *Store) AddMockup(id, note string, opts draft.ShirtOptions) (*Order, map
 		Sizes:     append([]OrderSize(nil), o.Sizes...), // snapshot, not a live slice reference
 		CreatedAt: time.Now(),
 	}
+	mockup.GarmentType = o.GarmentType
+	snap, err := copyPieces(pieces)
+	if err != nil {
+		return nil, nil, err, true
+	}
+	mockup.Pieces = snap
 	o.Mockups = append(o.Mockups, mockup)
 	if o.Status == "consultation" {
 		o.Status = "mockup"
@@ -555,15 +570,69 @@ func (s *Store) AddMockup(id, note string, opts draft.ShirtOptions) (*Order, map
 	return o.clone(), pieces, nil, true
 }
 
-// MockupPieces regenerates pieces for a previously saved revision
-// from its own snapshot, so edits to the live size chart never change
-// what an old revision looked like.
+// MockupPieces returns a saved revision's pieces: the ones drafted when it
+// was saved, or, for a revision saved before pieces were kept, pieces
+// redrawn from its own size chart and options. Edits to the live size
+// chart never change what an old revision looks like. The Mockup returned
+// carries no Pieces.
 func MockupPieces(o *Order, version int) (Mockup, map[string][]draft.Piece, error, bool) {
 	for _, m := range o.Mockups {
-		if m.Version == version {
-			pieces, err := GeneratePieces(o.GarmentType, m.Sizes, m.Options)
+		if m.Version != version {
+			continue
+		}
+		snap := m.Pieces
+		m.Pieces = nil
+		if len(snap) > 0 {
+			// A copy: callers (the cutting plan) may change the pieces they get.
+			pieces, err := copyPieces(snap)
 			return m, pieces, err, true
 		}
+		garment := m.GarmentType
+		if garment == "" {
+			garment = o.GarmentType
+		}
+		pieces, err := GeneratePieces(garment, m.Sizes, m.Options)
+		return m, pieces, err, true
 	}
 	return Mockup{}, nil, nil, false
+}
+
+// Redrawn reports whether a revision has no saved pieces, so its pattern is
+// drawn with today's formulas, which may differ from when it was saved.
+func (m Mockup) Redrawn(o *Order) bool {
+	for _, saved := range o.Mockups {
+		if saved.Version == m.Version {
+			return len(saved.Pieces) == 0
+		}
+	}
+	return true
+}
+
+// WithoutPieceSnapshots is the order with its revisions' saved pieces left
+// out, for API responses: they are large, and the browser asks for one
+// revision's pieces at a time.
+func (o Order) WithoutPieceSnapshots() Order {
+	if len(o.Mockups) == 0 {
+		return o
+	}
+	ms := make([]Mockup, len(o.Mockups))
+	for i, m := range o.Mockups {
+		m.Pieces = nil
+		ms[i] = m
+	}
+	o.Mockups = ms
+	return o
+}
+
+// copyPieces is a deep copy of a set of pieces.
+func copyPieces(p map[string][]draft.Piece) (map[string][]draft.Piece, error) {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string][]draft.Piece
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

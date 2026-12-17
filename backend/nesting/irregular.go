@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/rand"
 	"sort"
-	"time"
 )
 
 // NestPiece is a pattern piece as fed into the polygon nester — it
@@ -83,9 +82,8 @@ type instance struct {
 // every rotation) spinning forever. A real marker is a few metres.
 const maxLengthCm = 3000.0
 
-// searchBudget bounds the time spent trying extra piece orderings once the
-// first layout is done; a plain area-ordered layout is always produced.
-const searchBudget = 3 * time.Second
+// AllOrders tries every candidate piece order (candidateOrders: up to 14).
+const AllOrders = 1 << 30
 
 // Grid cell sizes (cm). Finer cells pack tighter and cost more, so a very large
 // piece list falls back to the coarser one.
@@ -273,12 +271,15 @@ func (pk *packer) pack(order []instance, noFlip bool) *layout {
 // first, and some seeded shuffles of the largest-first order) and the shortest
 // complete layout wins. The result is the same every time for the same input.
 func PackPolygons(pieces []NestPiece, fabricWidth, seamAllowance, resolution float64) PolygonResult {
-	return PackPolygonsWithin(pieces, fabricWidth, seamAllowance, resolution, searchBudget)
+	return PackPolygonsWithin(pieces, fabricWidth, seamAllowance, resolution, AllOrders)
 }
 
-// PackPolygonsWithin is PackPolygons with its own limit on how long to keep
-// trying extra piece orders after the first layout.
-func PackPolygonsWithin(pieces []NestPiece, fabricWidth, seamAllowance, resolution float64, budget time.Duration) PolygonResult {
+// PackPolygonsWithin is PackPolygons trying only the first orders piece orders
+// (at least the first, largest-first one). The search is limited by how many
+// orders it tries, never by the clock, so the same pieces always give the
+// same layout however busy the machine is. (It used to stop after a set
+// time, and a busy server returned longer markers: more fabric to buy.)
+func PackPolygonsWithin(pieces []NestPiece, fabricWidth, seamAllowance, resolution float64, orders int) PolygonResult {
 	var instances []instance
 	for _, p := range pieces {
 		pts := ParsePath(p.PathData)
@@ -318,16 +319,15 @@ func PackPolygonsWithin(pieces []NestPiece, fabricWidth, seamAllowance, resoluti
 			break
 		}
 	}
-	start := time.Now()
 	var best *layout
 	for i, order := range candidateOrders(instances) {
-		if i > 0 && time.Since(start) > budget {
+		if i > 0 && i >= orders {
 			break
 		}
 		if l := pk.pack(order, false); l.better(best) {
 			best = l
 		}
-		if canFlip && time.Since(start) <= budget {
+		if canFlip {
 			if l := pk.pack(order, true); l.better(best) {
 				best = l
 			}

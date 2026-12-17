@@ -129,10 +129,23 @@ func draftTrouserPanel(m Measurements, isBack bool, legStyle string, elastic boo
 	crotchPt := point{0, round1(crotchY)}
 	crotchStart := point{cfX, round1(math.Max(hipY, rise-dropIn))}
 
+	// The crotch curve arrives square to the inseam, so the front's and the
+	// back's curves meet across the inseam in a smooth line. (It used to
+	// arrive level, and the slanted inseams left the sewn crotch 157-164°
+	// across, a point at the crotch.)
+	next := hemInseam
+	if hasKnee {
+		next = kneeInseam
+	}
+	in := sub(next, crotchPt)
+	inLen := math.Hypot(in.x, in.y)
+	handle := cfX * 0.6
+	crotchC2 := point{round1(crotchPt.x + handle*in.y/inLen), round1(crotchPt.y - handle*in.x/inLen)}
+
 	pb := &pathBuilder{}
 	pb.moveTo(waistCF).
 		lineTo(crotchStart).
-		curveTo(point{cfX, round1(crotchY - 1)}, point{round1(cfX * 0.4), round1(crotchY)}, crotchPt)
+		curveTo(point{cfX, round1(crotchY - 1)}, crotchC2, crotchPt)
 	if hasKnee {
 		pb.lineTo(kneeInseam)
 	}

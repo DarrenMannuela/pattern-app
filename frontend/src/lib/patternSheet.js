@@ -116,7 +116,8 @@ export function seamAllowances(garmentType, opts = {}) {
       ["Seams", "0.5 cm"],
       ["On the fold", "0"],
       ["Shirt hem", "1.5 cm"],
-      ["Sleeve hem", "2.5 cm"],
+      // kSleeveHemAllow: Dad's sleeve turns up 4 cm (re-measured 2026-10-15).
+      ["Sleeve hem", "4 cm (a cuffed sleeve: 0.5 cm, sewn to the cuff)"],
       ["Front edge", "2.5 cm, folded back as its own facing"],
       ["Collar interfacing", "0: cut to the finished size"],
     ];

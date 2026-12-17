@@ -35,6 +35,9 @@ type GradeRule struct {
 	UpperArm        float64 `json:"upperArm"`
 	Wrist           float64 `json:"wrist"`
 	Hip             float64 `json:"hip"`
+	Rise            float64 `json:"rise"`
+	Inseam          float64 `json:"inseam"`
+	SkirtLength     float64 `json:"skirtLength"`
 }
 
 // DefaultAdultGradeRule is a standard adult uniform/ready-to-wear
@@ -55,6 +58,10 @@ var DefaultAdultGradeRule = GradeRule{
 	// size had the base size's hip — and a shirt's hem, which has to go over
 	// the hip, was sized from the wrong hip on every size but the base.
 	Hip: 4,
+	// Body rise grows about 0.4 cm per 4 cm of hip (Aldrich-style menswear
+	// chart: rise 26.8-28.0 over chest 88-100). Inseam and skirt length
+	// follow height, not girth, so they stay as measured.
+	Rise: 0.4,
 }
 
 func sizeIndex(sizes []string, label string) int {
@@ -96,6 +103,9 @@ func GradeMeasurements(base draft.Measurements, sizeOrder []string, baseSize str
 		m.UpperArm += steps * rule.UpperArm
 		m.Wrist += steps * rule.Wrist
 		m.Hip += steps * rule.Hip
+		m.Rise += steps * rule.Rise
+		m.Inseam += steps * rule.Inseam
+		m.SkirtLength += steps * rule.SkirtLength
 		out[sz] = m
 	}
 	return out, nil

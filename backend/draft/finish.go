@@ -25,6 +25,7 @@ const (
 
 // FinishAll applies Finish to every piece.
 func FinishAll(ps []Piece) []Piece {
+	ps = addNotches(ps)
 	out := make([]Piece, len(ps))
 	for i, p := range ps {
 		out[i] = Finish(p)
@@ -276,6 +277,43 @@ func Finish(p Piece) Piece {
 		} else {
 			p.CutFull = false
 		}
+	}
+
+	// Notches: each one cut in from the cutting line of the edge it sits on,
+	// and one at each end of a hem's fold, on the side seam.
+	if len(p.Notches) > 0 || hem > seam {
+		notches := append([]Notch(nil), p.Notches...)
+		for k := range notches {
+			q := point{notches[k].X, notches[k].Y}
+			best, bd := -1, math.Inf(1)
+			for i := 0; i < n; i++ {
+				if allow[i] <= 0.05 {
+					continue
+				}
+				if d := distToSegment(q, poly[i], poly[(i+1)%n]); d < bd {
+					best, bd = i, d
+				}
+			}
+			if best >= 0 && bd < 0.3 {
+				notches[k].Lines = notchLines(q, normal(poly[best], poly[(best+1)%n]), allow[best], notches[k].Count)
+			}
+		}
+		if hem > seam {
+			for i := 0; i < n; i++ {
+				d1, d2 := allow[(i+n-1)%n], allow[i]
+				var side point
+				switch {
+				case d1 == hem && d2 == seam:
+					side = normal(poly[i], poly[(i+1)%n])
+				case d1 == seam && d2 == hem:
+					side = normal(poly[(i+n-1)%n], poly[i])
+				default:
+					continue
+				}
+				notches = append(notches, Notch{X: round1(poly[i].x), Y: round1(poly[i].y), Count: 1, Label: "hem fold", Lines: notchLines(poly[i], side, seam, 1)})
+			}
+		}
+		p.Notches = notches
 	}
 
 	minX, minCY := cut[0].x, cut[0].y

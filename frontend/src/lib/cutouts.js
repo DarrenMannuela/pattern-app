@@ -18,6 +18,17 @@ const MAX_PAGE = 500; // PDF pages top out at 508 cm
 const shift = (pts, dx, dy) => pts.map(([x, y]) => [x + dx, y + dy]);
 
 /** One piece as drawable geometry in its own cut coordinates (cm). */
+/**
+ * A notch cut ([outer x, y, inner x, y], from the cutting line in) as the
+ * line to draw: carried `outside` cm past the cutting line, so the mark shows
+ * at the edge where the snip goes.
+ */
+export function notchMark(l, outside) {
+  const dx = l[0] - l[2], dy = l[1] - l[3];
+  const len = Math.hypot(dx, dy) || 1;
+  return [[l[0] + (dx / len) * outside, l[1] + (dy / len) * outside], [l[2], l[3]]];
+}
+
 export function pieceTemplate(piece, size, orderRef) {
   const off = piece.cutOffset || { x: 0, y: 0 };
   const cut = flattenPath(piece.cutPathData || piece.pathData);
@@ -32,6 +43,13 @@ export function pieceTemplate(piece, size, orderRef) {
   const sew = whole ? [...sewHalf, ...sewHalf.map((s) => ({ ...s, points: mirror(s.points) }))] : sewHalf;
   const dartsHalf = (piece.darts || []).map((d) => shift(d.map((p) => [p.x, p.y]), off.x, off.y));
   const darts = whole ? [...dartsHalf, ...dartsHalf.map(mirror)] : dartsHalf;
+  // Notches: short cuts in from the cutting line (sewing-line coordinates),
+  // drawn 5mm on past the cutting line too, so they're seen at the edge.
+  const notchesHalf = (piece.notches || []).flatMap((n) => (n.lines || []).map((l) => shift(notchMark(l, 0.5), off.x, off.y)));
+  const notches = whole ? [...notchesHalf, ...notchesHalf.map(mirror)] : notchesHalf;
+  // The notch cuts themselves, from the cutting line in (for CAD export).
+  const notchCutsHalf = (piece.notches || []).flatMap((n) => (n.lines || []).map((l) => shift(notchMark(l, 0), off.x, off.y)));
+  const notchCuts = whole ? [...notchCutsHalf, ...notchCutsHalf.map(mirror)] : notchCutsHalf;
   const g = piece.grainline;
   const grain = g ? [[g[0] + off.x, g[1] + off.y], [g[2] + off.x, g[3] + off.y]] : null;
   const fold = piece.foldEdge === "left" && !whole ? [[0, piece.height * 0.15 + off.y], [0, piece.height * 0.85 + off.y]] : null;
@@ -53,7 +71,8 @@ export function pieceTemplate(piece, size, orderRef) {
     piece.cutPathData ? "Seam allowance included" : "No seam allowance",
   ];
   return {
-    name: piece.name, size, cut, sew, darts, grain, fold, lines, centre,
+    name: piece.name, size, cut, sew, darts, notches, notchCuts, grain, fold, lines, centre,
+    onFold: piece.foldEdge === "left" && !whole,
     minX: b.minX, minY: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY,
   };
 }
@@ -65,7 +84,7 @@ function rotate(t) {
   const rs = (subs) => subs.map((s) => ({ ...s, points: s.points.map(r) }));
   return {
     ...t, rotated: true,
-    cut: rs(t.cut), sew: rs(t.sew), darts: t.darts.map((d) => d.map(r)),
+    cut: rs(t.cut), sew: rs(t.sew), darts: t.darts.map((d) => d.map(r)), notches: (t.notches || []).map((d) => d.map(r)),
     grain: t.grain && t.grain.map(r), fold: t.fold && t.fold.map(r), centre: r(t.centre),
     minX: 0, minY: 0, width: t.height, height: t.width,
   };
@@ -140,6 +159,7 @@ function drawTemplates(page, placed, dx, dy, view) {
     for (const d of t.darts) page.polyline(at(d));
     page.style({ widthMm: 0.5 });
     for (const s of t.cut) page.polyline(at(s.points), s.closed);
+    for (const n of t.notches || []) page.polyline(at(n));
     if (t.grain) {
       const [[x1, y1], [x2, y2]] = at(t.grain);
       page.style({ widthMm: 0.35 }).line(x1, y1, x2, y2);

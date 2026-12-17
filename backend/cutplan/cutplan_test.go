@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"patternapp/backend/draft"
 	"patternapp/backend/nesting"
@@ -105,7 +104,7 @@ func shirtOrder(t *testing.T, qty map[string]int) Sizes {
 
 func TestBuildPlansARealShirtOrder(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"S": 20, "M": 30, "L": 30, "XL": 10})
-	plan := Build(s, "main", Params{FabricWidth: 150, MaxPlies: 40, ReservePercent: 3, Budget: 500 * time.Millisecond})
+	plan := Build(s, "main", Params{FabricWidth: 150, MaxPlies: 40, ReservePercent: 3, Orders: 2})
 
 	if !plan.Complete || len(plan.Warnings) != 0 {
 		t.Fatalf("incomplete: %v", plan.Warnings)
@@ -135,7 +134,7 @@ func TestBuildPlansARealShirtOrder(t *testing.T) {
 // Fabric that shrinks must be cut larger, so the order needs more of it.
 func TestShrinkageNeedsMoreFabric(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 20, "L": 20})
-	p := Params{FabricWidth: 150, MaxPlies: 40, Budget: 300 * time.Millisecond}
+	p := Params{FabricWidth: 150, MaxPlies: 40, Orders: 2}
 	plain := Build(s, "main", p)
 	p.ShrinkLength, p.ShrinkWidth = 3, 2
 	shrunk := Build(s, "main", p)
@@ -154,7 +153,7 @@ func TestShrinkageNeedsMoreFabric(t *testing.T) {
 
 func TestEndAllowanceIsCountedPerPly(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 10})
-	p := Params{FabricWidth: 150, MaxPlies: 40, Budget: 300 * time.Millisecond}
+	p := Params{FabricWidth: 150, MaxPlies: 40, Orders: 2}
 	none := Build(s, "main", p)
 	p.EndAllowance = 2
 	with := Build(s, "main", p)
@@ -170,7 +169,7 @@ func TestEndAllowanceIsCountedPerPly(t *testing.T) {
 
 func TestWeightFromGSM(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 10})
-	plan := Build(s, "main", Params{FabricWidth: 150, GSM: 200, ReservePercent: 5, Budget: 300 * time.Millisecond})
+	plan := Build(s, "main", Params{FabricWidth: 150, GSM: 200, ReservePercent: 5, Orders: 2})
 	want := plan.AreaM2 * 1.05 * 200 / 1000
 	if d := plan.WeightKg - want; d > 0.02 || d < -0.02 {
 		t.Errorf("weight %.2f kg, want about %.2f", plan.WeightKg, want)
@@ -180,7 +179,7 @@ func TestWeightFromGSM(t *testing.T) {
 // A piece wider than the fabric is reported, and the plan says it's incomplete.
 func TestFabricTooNarrowIsReported(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 5})
-	plan := Build(s, "main", Params{FabricWidth: 20, Budget: 200 * time.Millisecond})
+	plan := Build(s, "main", Params{FabricWidth: 20, Orders: 2})
 	if plan.Complete || len(plan.Warnings) == 0 {
 		t.Errorf("a 20 cm roll can't hold a shirt front, but the plan says complete=%v warnings=%v", plan.Complete, plan.Warnings)
 	}
@@ -188,7 +187,7 @@ func TestFabricTooNarrowIsReported(t *testing.T) {
 
 func TestCompareWidthsGivesAnAnswerPerWidth(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 12, "L": 12})
-	opts := CompareWidths(s, []float64{110, 150}, Params{MaxPlies: 40, Budget: 300 * time.Millisecond})
+	opts := CompareWidths(s, []float64{110, 150}, Params{MaxPlies: 40, Orders: 2})
 	if len(opts) != 2 || opts[0].WidthCm != 110 || opts[1].WidthCm != 150 {
 		t.Fatalf("unexpected: %+v", opts)
 	}
@@ -218,7 +217,7 @@ func TestOneWayFabricNeverTurnsAPiece(t *testing.T) {
 	// Long enough for both searches to try every piece order: under a short
 	// time limit the one-way search, having less to try per order, gets
 	// through more of them and can come out ahead.
-	p := Params{FabricWidth: 150, MaxPlies: 40, Budget: 8 * time.Second}
+	p := Params{FabricWidth: 150, MaxPlies: 40, Orders: 14}
 	two := Build(s, "main", p)
 	p.OneWay = true
 	one := Build(s, "main", p)
@@ -251,7 +250,7 @@ func peOrder(t *testing.T, qty int) Sizes {
 // Matching stripes restricts placement, so it can only cost cloth.
 func TestStripesCostCloth(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 12, "L": 12})
-	p := Params{FabricWidth: 150, MaxPlies: 40, Budget: 400 * time.Millisecond}
+	p := Params{FabricWidth: 150, MaxPlies: 40, Orders: 2}
 	plain := Build(s, "main", p)
 	p.StripeLength, p.StripeWidth = 4, 4
 	checked := Build(s, "main", p)
@@ -276,7 +275,7 @@ func TestStripesCostCloth(t *testing.T) {
 // on open-width cloth of the same width, but about the same area.
 func TestTubularKnit(t *testing.T) {
 	s := peOrder(t, 40)
-	p := Params{FabricWidth: 107, MaxPlies: 40, GSM: 145, Budget: 400 * time.Millisecond}
+	p := Params{FabricWidth: 107, MaxPlies: 40, GSM: 145, Orders: 2}
 	open := Build(s, "main", p)
 	p.Tubular = true
 	tube := Build(s, "main", p)
@@ -303,7 +302,7 @@ func TestTubularKnit(t *testing.T) {
 func TestTubeEfficiencyFollowsTheClothUsed(t *testing.T) {
 	s := peOrder(t, 40)
 	var best, bestEff WidthOption
-	opts := CompareWidths(s, []float64{91, 97, 102, 107, 112}, Params{MaxPlies: 40, GSM: 145, Tubular: true, Budget: 300 * time.Millisecond})
+	opts := CompareWidths(s, []float64{91, 97, 102, 107, 112}, Params{MaxPlies: 40, GSM: 145, Tubular: true, Orders: 2})
 	for _, o := range opts {
 		if best.AreaM2 == 0 || o.AreaM2 < best.AreaM2 {
 			best = o
@@ -328,7 +327,7 @@ func TestWidthPerLayNeverLosesToOneWidth(t *testing.T) {
 	}
 	s.Pieces["M"] = extra["M"]
 	s.Demand["M"] = 30
-	p := Params{MaxPlies: 40, MaxGarments: 2, SingleSizes: true, GSM: 145, Tubular: true, Budget: 300 * time.Millisecond}
+	p := Params{MaxPlies: 40, MaxGarments: 2, SingleSizes: true, GSM: 145, Tubular: true, Orders: 2}
 	widths := []float64{97, 107, 112}
 	best := math.Inf(1)
 	for _, w := range widths {
@@ -359,15 +358,15 @@ func TestWidthPerLayNeverLosesToOneWidth(t *testing.T) {
 
 func TestFabricCost(t *testing.T) {
 	s := shirtOrder(t, map[string]int{"M": 10})
-	perMetre := Build(s, "main", Params{FabricWidth: 150, PricePerMeter: 25000, Budget: 200 * time.Millisecond})
+	perMetre := Build(s, "main", Params{FabricWidth: 150, PricePerMeter: 25000, Orders: 2})
 	if want := math.Round(perMetre.BuyMeters * 25000); perMetre.Cost != want || perMetre.CostPerGarment != math.Round(want/10) {
 		t.Errorf("cost %v / %v per garment, want %v", perMetre.Cost, perMetre.CostPerGarment, want)
 	}
-	perKg := Build(s, "main", Params{FabricWidth: 150, GSM: 180, PricePerKg: 90000, Budget: 200 * time.Millisecond})
+	perKg := Build(s, "main", Params{FabricWidth: 150, GSM: 180, PricePerKg: 90000, Orders: 2})
 	if want := math.Round(perKg.WeightKg * 90000); perKg.Cost != want {
 		t.Errorf("cost by weight %v, want %v", perKg.Cost, want)
 	}
-	if none := Build(s, "main", Params{FabricWidth: 150, Budget: 200 * time.Millisecond}); none.Cost != 0 {
+	if none := Build(s, "main", Params{FabricWidth: 150, Orders: 2}); none.Cost != 0 {
 		t.Errorf("no price, but cost %v", none.Cost)
 	}
 }
@@ -398,7 +397,7 @@ func TestBuildBestTriesOneSizePerLay(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Sizes{Order: []string{"S", "L"}, Demand: map[string]int{"S": 20, "L": 20}, Pieces: pieces}
-	p := Params{FabricWidth: 107, MaxPlies: 40, GSM: 145, Tubular: true, LayWidths: []float64{91, 107, 112}, Budget: 300 * time.Millisecond}
+	p := Params{FabricWidth: 107, MaxPlies: 40, GSM: 145, Tubular: true, LayWidths: []float64{91, 107, 112}, Orders: 2}
 	best := BuildBest(s, "main", p)
 	mixed := Build(s, "main", p)
 	if best.AreaM2 > mixed.AreaM2+0.01 {
@@ -427,8 +426,8 @@ func TestEachMotifIsItsOwnFabric(t *testing.T) {
 	if got := s.Fabrics(); !reflect.DeepEqual(got, []string{"main", "contrast/batik", "contrast/stripes"}) {
 		t.Fatalf("fabrics = %v", got)
 	}
-	batik := Build(s, "contrast/batik", Params{FabricWidth: 110, Budget: 200 * time.Millisecond})
-	stripes := Build(s, "contrast/stripes", Params{FabricWidth: 110, Budget: 200 * time.Millisecond})
+	batik := Build(s, "contrast/batik", Params{FabricWidth: 110, Orders: 2})
+	stripes := Build(s, "contrast/stripes", Params{FabricWidth: 110, Orders: 2})
 	for _, lay := range batik.Lays {
 		for _, pl := range lay.Marker.Placed {
 			if !strings.HasPrefix(pl.Name, "Chest band") {

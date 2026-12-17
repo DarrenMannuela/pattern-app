@@ -164,6 +164,13 @@ type Piece struct {
 	SeamAllow   float64 `json:"seamAllowance,omitempty"`
 	HemAllow    float64 `json:"hemAllowance,omitempty"`
 	NoAllowance bool    `json:"noAllowance,omitempty"`
+	// Edited is set when hand edits reshaped this piece (see ApplyEdits);
+	// EditSkipped says why an edit meant for it couldn't be applied.
+	Edited      bool   `json:"edited,omitempty"`
+	EditSkipped string `json:"editSkipped,omitempty"`
+	// Notches are the balance marks cut into the piece's edges (see
+	// addNotches), placed on the sewing line; Finish adds their cuts.
+	Notches []Notch `json:"notches,omitempty"`
 }
 
 type point struct{ x, y float64 }

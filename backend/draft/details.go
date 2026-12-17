@@ -100,11 +100,19 @@ func draftPoloPlacket(frontNeck float64) Piece {
 		"Cut 2 on the fold. Two buttons, spaced about 6cm apart down the placket.")
 }
 
-// draftSleeveRib is the ribbed band on a short polo sleeve.
-func draftSleeveRib(sleeveWidth float64) Piece {
-	return draftRectPiece("Sleeve rib", sleeveWidth*0.9, 6, "bottom",
+// draftSleeveRib is the ribbed band on a short polo sleeve: cut shorter than
+// the sleeve opening it is sewn to and stretched onto it, so it hugs the arm.
+// It used to be cut 0.9 of the sleeve's width at the underarm, which came out
+// about 10% longer than the opening, leaving a rib that had to be eased in
+// and rippled.
+func draftSleeveRib(opening float64) Piece {
+	return draftRectPiece("Sleeve rib", round1(opening*sleeveRibShare), 6, "bottom",
 		"Cut 2 in rib knit, on the fold, stretched to fit the sleeve opening.")
 }
+
+// sleeveRibShare is how much of the sleeve opening a rib is cut to: rib knit
+// bands are cut 80-90% of the edge they finish.
+const sleeveRibShare = 0.85
 
 // Trouser details.
 

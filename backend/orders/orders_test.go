@@ -255,3 +255,58 @@ func TestStorageFailureIsReportedAsSuch(t *testing.T) {
 		t.Errorf("kept an order it couldn't write")
 	}
 }
+
+// A saved revision keeps the pieces it was drafted with. Reloading the store,
+// changing the order's garment type, or the cutting plan changing the pieces
+// it was given must not change what the revision returns; API responses
+// leave the saved pieces out.
+func TestRevisionKeepsItsPieces(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "orders.json")
+	s := mustStore(t, path)
+	o, err := s.Create(&Order{CustomerName: "Snapshot", GarmentType: GarmentUniformShirt,
+		Sizes: []OrderSize{{Label: "M", Quantity: 2}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := draft.ShirtOptions{Collar: true, CollarStyle: "standing", SleeveStyle: "half", FrontStyle: "placket", Block: "konveksi"}
+	if _, _, err, ok := s.AddMockup(o.ID, "v1", opts); err != nil || !ok {
+		t.Fatalf("mockup: %v %v", err, ok)
+	}
+	saved, _ := s.Get(o.ID)
+	_, first, err, _ := MockupPieces(saved, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(first)
+
+	// The cutting plan may change the pieces it is handed.
+	first["M"][0].PathData = "changed"
+
+	// Reload from disk and switch the order to trousers.
+	s = mustStore(t, path)
+	patch, _ := s.Get(o.ID)
+	p := *patch
+	p.GarmentType = GarmentPants
+	if _, err, ok := s.Update(o.ID, &p); err != nil || !ok {
+		t.Fatalf("update: %v %v", err, ok)
+	}
+	reloaded, _ := mustStore(t, path).Get(o.ID)
+	m, again, err, ok := MockupPieces(reloaded, 1)
+	if err != nil || !ok {
+		t.Fatalf("revision 1: %v %v", err, ok)
+	}
+	if got, _ := json.Marshal(again); string(got) != string(want) {
+		t.Errorf("revision 1 changed after reload and a garment change")
+	}
+	if m.Pieces != nil || m.Redrawn(reloaded) {
+		t.Errorf("mockup returned with pieces %v, redrawn %v", m.Pieces != nil, m.Redrawn(reloaded))
+	}
+	for _, rm := range reloaded.WithoutPieceSnapshots().Mockups {
+		if rm.Pieces != nil {
+			t.Errorf("API copy still carries saved pieces")
+		}
+	}
+	if len(reloaded.Mockups[0].Pieces) == 0 {
+		t.Errorf("WithoutPieceSnapshots stripped the stored order too")
+	}
+}

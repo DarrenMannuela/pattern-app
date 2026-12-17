@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"patternapp/backend/draft"
 	"patternapp/backend/nesting"
@@ -62,17 +61,24 @@ type Params struct {
 	LayWidths []float64
 	// PricePerMeter and PricePerKg price the fabric to buy (per kg needs GSM).
 	PricePerMeter, PricePerKg float64
-	// Budget is how long each marker may spend looking for a tighter layout.
-	Budget time.Duration
+	// Orders is how many piece orders each marker tries, looking for a
+	// tighter layout (nesting.PackPolygonsWithin). A count, not a time, so
+	// the same order always gives the same plan. 0 means defaultOrders.
+	Orders int
 }
 
 const (
-	defaultPlies       = 50
-	defaultGarments    = 4
-	defaultEndAllowCm  = 2.0
-	defaultSpacingCm   = 0.25
-	defaultReservePct  = 3.0
-	defaultMarkerLimit = 2 * time.Second
+	defaultPlies      = 50
+	defaultGarments   = 4
+	defaultEndAllowCm = 2.0
+	defaultSpacingCm  = 0.25
+	defaultReservePct = 3.0
+	// defaultOrders gives the layouts the old 2-second time limit found on an
+	// idle machine (12 shirts S-XL, 150cm: 14.12m school, 16.18m long-sleeve
+	// uniform) in 2.4-3.5s, the same every time. Trying all of them
+	// (nesting.AllOrders) saved another 1.5-2% of the fabric (13.91m, 15.88m)
+	// and took 9-13s.
+	defaultOrders = 4
 )
 
 // WithDefaults fills every unset field with a usual value. Fields where zero is
@@ -87,8 +93,8 @@ func (p Params) WithDefaults() Params {
 	if p.Spacing <= 0 {
 		p.Spacing = defaultSpacingCm
 	}
-	if p.Budget <= 0 {
-		p.Budget = defaultMarkerLimit
+	if p.Orders <= 0 {
+		p.Orders = defaultOrders
 	}
 	return p
 }
@@ -546,9 +552,9 @@ func BuildBest(s Sizes, fabric string, p Params) Plan {
 // folded edges can beat whole pieces (and the other way round), so both are
 // tried and the shorter kept.
 func nestMarker(s Sizes, fabric string, ratio []SizeCount, p Params, width float64) nesting.PolygonResult {
-	res := nesting.PackPolygonsWithin(markerPieces(s, fabric, ratio, p, false), width, p.Spacing, 0, p.Budget)
+	res := nesting.PackPolygonsWithin(markerPieces(s, fabric, ratio, p, false), width, p.Spacing, 0, p.Orders)
 	if p.Tubular {
-		alt := nesting.PackPolygonsWithin(markerPieces(s, fabric, ratio, p, true), width, p.Spacing, 0, p.Budget)
+		alt := nesting.PackPolygonsWithin(markerPieces(s, fabric, ratio, p, true), width, p.Spacing, 0, p.Orders)
 		if len(alt.Unplaced) < len(res.Unplaced) || (len(alt.Unplaced) == len(res.Unplaced) && alt.TotalHeight < res.TotalHeight) {
 			res = alt
 		}

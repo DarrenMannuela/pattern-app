@@ -4,6 +4,7 @@ import { inkSummary } from "../lib/artworkImage.js";
 import { printMarks } from "../lib/printMarks.js";
 import FlatDrawing from "./FlatDrawing.jsx";
 import CutoutsPanel from "./CutoutsPanel.jsx";
+import { notchMark } from "../lib/cutouts.js";
 import { foldOutline, layoutGarmentViews } from "../lib/garmentFlat.js";
 import { GARMENT_LABELS } from "../lib/garmentTypes.js";
 import { measurementFieldsFor } from "../lib/measurementFields.js";
@@ -56,6 +57,21 @@ function LogoMark({ mark: m, clipId, foldAt = null }) {
 // and any logo printed on it. mirror draws the other piece of a pair (the
 // right front, say), for the logos that go on that one; a logo itself is
 // never drawn mirrored.
+// A piece's notches: the short cuts in from its cutting line that tell the
+// sewer which points meet (one for the sleeve's front, two for its back).
+function NotchCuts({ piece, stroke = INK, width = 0.35 }) {
+  const lines = (piece.notches || []).flatMap((n) => n.lines || []);
+  if (!lines.length) return null;
+  return (
+    <g stroke={stroke} strokeWidth={width} strokeLinecap="round">
+      {lines.map((l, i) => {
+        const [[x1, y1], [x2, y2]] = notchMark(l, 0.8);
+        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />;
+      })}
+    </g>
+  );
+}
+
 function SheetPiece({ piece, marks = [], mirror = false, side }) {
   const clipId = `piece${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const cw = piece.cutWidth || piece.width;
@@ -97,6 +113,7 @@ function SheetPiece({ piece, marks = [], mirror = false, side }) {
             {(piece.darts || []).map((dart, i) => (
               <polyline key={`dart-${i}`} points={dart.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke={INK} strokeWidth={0.22} />
             ))}
+            <NotchCuts piece={piece} />
             {fold && (
               <g stroke={INK} strokeWidth={0.22} fill="none">
                 <line x1={foldX + 1.4} y1={piece.height * 0.25} x2={foldX + 1.4} y2={piece.height * 0.75} />
@@ -121,6 +138,7 @@ function SheetPiece({ piece, marks = [], mirror = false, side }) {
               {(piece.darts || []).map((dart, i) => (
                 <polyline key={`mdart-${i}`} points={dart.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke={INK} strokeWidth={0.22} />
               ))}
+              <NotchCuts piece={piece} />
             </g>
           )}
         </g>
@@ -547,6 +565,13 @@ export default function PatternSheet({ orderId, version, onBack }) {
           <section>
             <h2>Cutting notes</h2>
             <ul className="sheet-list sheet-notes">
+              {Object.values(mockup.pieces || {}).some((ps) => ps.some((p) => p.notches?.length)) && (
+                <li>
+                  <b>Notches:</b> snip each short mark on the edge into the seam allowance, never past the sewing line. One notch is the
+                  sleeve&apos;s front, two its back; match the sleeve&apos;s single notch at the top to the shoulder seam, the collar&apos;s centre
+                  back to the back neck and its shoulder notches to the shoulder seams. Notches at the ends of a hem or facing mark where it folds.
+                </li>
+              )}
               {notes.map(([name, note]) => (
                 <li key={name}>
                   <b>{name}:</b> {note}

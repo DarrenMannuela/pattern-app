@@ -11,7 +11,10 @@ Go backend + React (Vite) frontend, talking over a small JSON API.
 
 - **Orders.** One order per customer: garment type, size chart, fabric,
   notes, and saved revisions ("mockups") of the design. Reopening an order
-  restores the last revision, its colours and its reference photo.
+  restores the last revision, its colours and its reference photo. A revision
+  keeps the pieces it was drafted with, so later changes to the drafting
+  formulas never change a saved revision's pattern or cutting plan (revisions
+  saved before this was added are still redrawn with the current formulas).
 - **Garments.** School shirt, polo, PE shirt, uniform shirt (collar or no
   collar), pants, shorts, A-line skirt, merchandise (tote/drawstring bags,
   pouch, apron, bucket hat, headband, patch, lanyard, banner) and a custom
@@ -80,6 +83,27 @@ Go backend + React (Vite) frontend, talking over a small JSON API.
   blocks) and the shop block's back are cut as whole pieces, as on Dad's
   paper pattern (drafted as halves for the measurements, unfolded for
   cutting).
+- **DXF for CAD and plotters.** The same panel downloads the chosen sizes as a
+  DXF-AAMA file in millimetres, which pattern CAD (Richpeace, Gerber, Lectra,
+  Optitex, Seamly2D) opens as pattern pieces: cutting line (layer 1), sewing
+  line (14), notch cuts (4), grainline (7), fold as a mirror line (6), darts
+  (8), and each piece's name, size, quantity and fabric as text.
+- **Notches.** Every pattern carries the balance marks that tell the sewer which points meet:
+  - **Sleeve and armhole:** one notch for the sleeve's front and two for its back, on both the sleeve and the armhole. A notch on the sleeve's cap marks where the shoulder seam lands, which on the shop block (front armhole 22.4 cm, back 26.7 cm) is not the middle of the cap.
+  - **Collar and neckline:** centre back on the collar and the back neck, and the collar's shoulder points. On the front, centre front marks where the collar ends.
+  - **Folds:** notches at both ends of every hem fold and of the front facing fold.
+  - **Waist:** a notch on the fitted women's side seams.
+  - **How they're drawn:** each notch is a cut of at most 60% of the seam allowance (3 mm on the shop's 0.5 cm), so it never reaches the sewing line. On the pattern sheet and the 1:1 cut-outs it is drawn on past the cutting line so you see where to snip. Notches follow hand edits.
+- **Edit a piece by hand.** In the Pattern step, pick a piece and **Edit shape**:
+  - **Editing:** drag its points, bend a curve by its handles, or type an exact move in cm. Arrow keys nudge 1 mm (Shift: 1 cm), and Ctrl+Z undoes.
+  - **Sizes:** the same change is made on every size of the order, and you can flip between sizes to check each one.
+  - **Sewing checks:** they run again on every change, so you see straight away whether the sleeve still fits the armhole or whether the side seams still match. They also check that the collar fits the neckline, a polo's sleeve rib is cut shorter than the opening, the chest clears the bust, and on trousers that the crotch seam runs smooth and the waistband fits the waist.
+  - **Saving:** **Save as new revision** keeps the edit with that revision, and the one it started from is unchanged. Everything that follows uses the edited shape: the pattern sheet, cut-outs, cutting plan and preview.
+  - **Variants:** a new mockup carries over the edits made for the same variant (male, unisex or female, on the same block). A chip by **Generate mockup** names them and can leave them out.
+- **The shop block for women.** Female orders on the shop block get a women's version of Dad's uniform:
+  - **Body:** the Bunka women's fitted body (bust dart, waist shaping), on a women's chart where M is bust 88, waist 70 and hip 94, +4 cm a size, finishing at 96 cm round the chest.
+  - **From Dad's uniform:** the sleeve, collar, hidden placket and allowances.
+  - **Status:** drafted from the pattern books, not from Dad's paper, so check it against a real women's uniform. Unisex keeps the men's uniform.
 - **SAI rolls are the standard.** The SAI (Sumber Agung Internusa) fabrics in
   the catalogue carry their roll size, 150 cm wide by about 30 yards (listed
   by sellers for six of them; the rest marked to check). The cutting plan

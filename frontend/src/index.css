@@ -3632,3 +3632,130 @@ button.order-row-name:focus-visible {
 .pm-konveksi-table tr.is-shown {
   background: var(--surface-raised);
 }
+
+/* Edit shape: one drafted piece reshaped by hand (PieceEditor.jsx). */
+.pe-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(10, 12, 14, 0.72);
+  display: flex;
+  padding: 16px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.pe-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.pe-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.pe-head h2 { margin: 0; font-size: 17px; color: var(--text-1); }
+.pe-sub { margin: 2px 0 0; color: var(--text-3); font-size: var(--fs-3); }
+.pe-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.pe-canvas {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  background: var(--surface-sunken);
+}
+.pe-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.pe-grid { stroke: rgba(255, 255, 255, 0.05); stroke-width: 0.03; }
+.pe-grid5 { stroke: rgba(255, 255, 255, 0.12); stroke-width: 0.05; }
+.pe-fold { stroke: var(--kraft-line); stroke-width: 0.12; stroke-dasharray: 0.6 0.4; }
+.pe-cut { fill: none; stroke: var(--kraft-line); stroke-width: 0.1; stroke-dasharray: 0.5 0.35; }
+.pe-draft { fill: none; stroke: var(--text-3); stroke-width: 0.08; stroke-dasharray: 0.3 0.3; }
+.pe-piece { fill: rgba(59, 122, 130, 0.35); stroke: var(--text-1); stroke-width: 0.14; }
+.pe-node { fill: var(--surface-panel); stroke: var(--accent-text); stroke-width: 0.16; cursor: grab; }
+.pe-node.is-moved { fill: var(--accent-fill); }
+.pe-node.is-fold { stroke: var(--kraft); }
+.pe-node.is-sel, .pe-handle.is-sel { fill: var(--accent-text); stroke: var(--text-1); }
+.pe-handle { fill: var(--surface-panel); stroke: var(--kraft); stroke-width: 0.12; cursor: grab; }
+.pe-handle-line { stroke: var(--kraft); stroke-width: 0.06; }
+.pe-node:focus-visible, .pe-handle:focus-visible { outline: none; stroke: var(--text-1); }
+.pe-help { margin: 8px 0 0; color: var(--text-3); font-size: var(--fs-2); }
+.pe-msg { color: var(--text-2); font-size: var(--fs-3); margin: 8px 0; }
+.pe-warn { color: #e6a29c; }
+.pe-side {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-left: 1px solid var(--border-soft);
+}
+.pe-note { color: var(--text-2); font-size: var(--fs-3); margin: 4px 0; }
+.pe-side > section { min-width: 0; }
+.pe-side .ps-table { font-size: var(--fs-3); }
+.pe-fields { display: flex; flex-direction: column; gap: 8px; }
+.pe-xy { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pe-xy label, .pe-note-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-3); font-size: var(--fs-2); }
+.pe-input { display: flex; align-items: center; gap: 4px; color: var(--text-3); }
+.pe-input input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.pe-actions { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+.pe-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.pe-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+  font-size: var(--fs-3);
+}
+.piece-card .piece-edited {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-fill);
+  color: var(--text-1);
+  font-size: var(--fs-1);
+}
+.carry-edits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: var(--fs-2);
+}
+.carry-edits.is-off { border-style: dashed; color: var(--text-3); text-decoration: line-through; }
+@media (max-width: 900px) {
+  .pe-overlay { padding: 0; }
+  .pe-panel { border-radius: 0; }
+  .pe-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 55vh) auto; overflow-y: auto; }
+  .pe-side { border-left: 0; border-top: 1px solid var(--border-soft); overflow: visible; }
+}

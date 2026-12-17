@@ -3,7 +3,6 @@ package handlers
 import (
 	"fmt"
 	"net/http"
-	"time"
 
 	"patternapp/backend/cutplan"
 	"patternapp/backend/orders"
@@ -119,7 +118,6 @@ func (r cuttingPlanRequest) params() cutplan.Params {
 		ShrinkWidth:    r.ShrinkWidth,
 		ReservePercent: 3,
 		GSM:            r.GSM,
-		Budget:         2 * time.Second,
 	}
 	if r.EndAllowance != nil {
 		p.EndAllowance = *r.EndAllowance
@@ -204,7 +202,7 @@ func (a *OrdersAPI) CuttingPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.CompareWidths) > 0 {
 		cp := params
-		cp.Budget = time.Second
+		cp.Orders = 2 // comparing several widths at once: a lighter search each
 		resp.Widths = cutplan.CompareWidths(sizes, req.CompareWidths, cp)
 	}
 	writeJSON(w, http.StatusOK, resp)

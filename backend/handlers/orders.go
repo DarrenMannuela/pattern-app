@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -47,7 +49,7 @@ func (a *OrdersAPI) List(w http.ResponseWriter, r *http.Request) {
 		list := a.store.List()
 		slim := make([]orders.Order, len(list))
 		for i, o := range list {
-			slim[i] = *o
+			slim[i] = o.WithoutPieceSnapshots()
 			slim[i].DesignImage = ""
 		}
 		writeJSON(w, http.StatusOK, slim)
@@ -106,7 +108,50 @@ func validateMockupRequest(req *mockupRequest) string {
 	if msg := checkAccessories(req.Accessories); msg != "" {
 		return msg
 	}
+	if msg := checkEdits(req.Edits); msg != "" {
+		return msg
+	}
 	return checkNumbers(req)
+}
+
+// Hand edits: more than any garment's pieces and points, and further than
+// a point is ever moved by hand.
+const (
+	maxEditPieces = 40
+	maxEditNodes  = 400
+	maxEditMoveCm = 60.0
+)
+
+// checkEdits returns what is wrong with a set of hand edits, or "".
+func checkEdits(edits []draft.PieceEdit) string {
+	if len(edits) > maxEditPieces {
+		return fmt.Sprintf("too many edited pieces (%d, at most %d)", len(edits), maxEditPieces)
+	}
+	nodes := 0
+	for _, e := range edits {
+		nodes += len(e.Nodes)
+		for _, n := range e.Nodes {
+			if n.I < 0 {
+				return "an edited point has no number"
+			}
+			moves := []float64{n.Dx, n.Dy}
+			if n.In != nil {
+				moves = append(moves, n.In[0], n.In[1])
+			}
+			if n.Out != nil {
+				moves = append(moves, n.Out[0], n.Out[1])
+			}
+			for _, v := range moves {
+				if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > maxEditMoveCm {
+					return fmt.Sprintf("a point of %q is moved too far (at most %.0f cm)", e.Piece, maxEditMoveCm)
+				}
+			}
+		}
+	}
+	if nodes > maxEditNodes {
+		return fmt.Sprintf("too many edited points (%d, at most %d)", nodes, maxEditNodes)
+	}
+	return ""
 }
 
 // maxInkColors is more colours than a screen print is ever separated into;
@@ -144,7 +189,7 @@ func (a *OrdersAPI) ByID(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		writeJSON(w, http.StatusOK, o)
+		writeJSON(w, http.StatusOK, o.WithoutPieceSnapshots())
 
 	case http.MethodPut:
 		var patch orders.Order
@@ -168,7 +213,7 @@ func (a *OrdersAPI) ByID(w http.ResponseWriter, r *http.Request) {
 			storageFailed(w, "saved", err)
 			return
 		}
-		writeJSON(w, http.StatusOK, updated)
+		writeJSON(w, http.StatusOK, updated.WithoutPieceSnapshots())
 
 	case http.MethodDelete:
 		found, err := a.store.Delete(id)
@@ -220,6 +265,8 @@ type mockupRequest struct {
 	// block) and Konveksi re-anchors the shop's size chart.
 	Block    string                `json:"block"`
 	Konveksi draft.KonveksiOptions `json:"konveksi"`
+	// Edits are hand edits to the drafted pieces, kept with the revision.
+	Edits []draft.PieceEdit `json:"edits"`
 	// Sizes overrides the saved size chart for a live preview only, and
 	// GarmentType the order's garment (so the pattern maker can draw a
 	// collared shirt for a part thumbnail on any shirt order).
@@ -254,6 +301,7 @@ func (req mockupRequest) options() draft.ShirtOptions {
 		AddOns:        draft.AddOns{Accessories: req.Accessories},
 		Block:         req.Block,
 		Konveksi:      req.Konveksi,
+		Edits:         req.Edits,
 	}
 }
 
@@ -335,9 +383,10 @@ func (a *OrdersAPI) CreateMockup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	latest := updated.Mockups[len(updated.Mockups)-1]
+	slim := updated.WithoutPieceSnapshots()
+	latest := slim.Mockups[len(slim.Mockups)-1]
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"order":     updated,
+		"order":     slim,
 		"mockup":    latest,
 		"pieces":    pieces,
 		"summaries": orders.Summaries(latest.Sizes, pieces),
@@ -375,6 +424,9 @@ func (a *OrdersAPI) MockupByVersion(w http.ResponseWriter, r *http.Request) {
 		"mockup":    mockup,
 		"pieces":    pieces,
 		"summaries": orders.Summaries(mockup.Sizes, pieces),
+		// true when the revision predates saved pieces and was redrawn with
+		// today's formulas, which may differ from when it was saved.
+		"redrawn": mockup.Redrawn(o),
 	})
 }
 

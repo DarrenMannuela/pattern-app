@@ -34,6 +34,12 @@ var DefaultChildGradeRule = GradeRule{
 	UpperArm:        0.8,
 	Wrist:           0.3,
 	Hip:             2.5,
+	// Children grow about 6 cm in height a year at these ages; the
+	// inside leg is about 45% of height, the rise and the skirt length
+	// grow in proportion.
+	Rise:        0.8,
+	Inseam:      3.0,
+	SkirtLength: 2.0,
 }
 
 // DefaultChildBase anchors the child grade rule at age 8 — roughly
@@ -47,6 +53,14 @@ var DefaultChildBase = draft.Measurements{
 	// close to their chests); without one, drafting fell back to an adult's
 	// 98cm hip and flared a child's shirt hem out to it.
 	Hip: 64,
+	// Lower body at age 8 (height about 128 cm). Inseam: 58 cm inside leg
+	// at height 128 (Reima children's chart). Rise and skirt length are the
+	// adult defaults (26 and 55 on about 170 cm) scaled to that height.
+	// Without these, children's trousers got an adult 26 cm rise and a
+	// 75 cm inseam.
+	Rise:        19,
+	Inseam:      58,
+	SkirtLength: 40,
 }
 
 // GradeChildMeasurements grades base (any zero field filled from
@@ -88,6 +102,18 @@ func fillChildDefaults(m draft.Measurements) draft.Measurements {
 	}
 	if m.Wrist == 0 {
 		m.Wrist = DefaultChildBase.Wrist
+	}
+	if m.Hip == 0 {
+		m.Hip = DefaultChildBase.Hip
+	}
+	if m.Rise == 0 {
+		m.Rise = DefaultChildBase.Rise
+	}
+	if m.Inseam == 0 {
+		m.Inseam = DefaultChildBase.Inseam
+	}
+	if m.SkirtLength == 0 {
+		m.SkirtLength = DefaultChildBase.SkirtLength
 	}
 	return m
 }

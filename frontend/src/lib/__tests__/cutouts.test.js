@@ -62,3 +62,19 @@ describe("rollsText", () => {
     expect(rollsText(12)).toBe("less than a roll (1 roll of 30 yd = 27.4 m)");
   });
 });
+
+describe("notches", () => {
+  const notched = {
+    name: "Back", pathData: "M0 0 L20 0 L20 30 L0 30 Z", width: 20, height: 30,
+    cutPathData: "M0 0 L41 0 L41 31 L0 31 Z", cutWidth: 41, cutHeight: 31, cutOffset: { x: 0.5, y: 0.5 },
+    notches: [{ x: 20, y: 10, count: 2, label: "back armhole", lines: [[20.5, 9.7, 20.2, 9.7], [20.5, 10.3, 20.2, 10.3]] }],
+  };
+  it("are cut on the 1:1 template, both halves of a piece cut whole", () => {
+    expect(pieceTemplate(notched, "M", "").notches).toHaveLength(2);
+    const whole = pieceTemplate({ ...notched, cutFull: true }, "M", "");
+    expect(whole.notches).toHaveLength(4);
+    // Drawn 5mm on past the cutting line, and mirrored about the piece's middle.
+    expect(whole.notches[0][0][0]).toBeCloseTo(20.5 + 0.5 + 0.5);
+    expect(whole.notches[2][0][0]).toBeCloseTo(41 - (20.5 + 0.5 + 0.5));
+  });
+});

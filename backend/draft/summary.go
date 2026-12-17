@@ -33,10 +33,45 @@ type Check struct {
 // Summarize measures and checks one size's finished pieces. m is the size's
 // body measurements (for checks like "the hem goes over the hip").
 func Summarize(ps []Piece, m Measurements) Summary {
-	hipGiven := m.Hip > 0
+	s := summarizeGarment(ps, m)
+	if c, ok := handEditCheck(ps); ok {
+		s.Checks = append(s.Checks, c)
+	}
+	return s
+}
+
+// handEditCheck says whether every hand edit could be applied to this
+// size's pieces; ok is false when nothing was edited.
+func handEditCheck(ps []Piece) (Check, bool) {
+	var edited, skipped []string
+	for _, p := range ps {
+		switch {
+		case p.EditSkipped != "":
+			skipped = append(skipped, p.Name+": "+p.EditSkipped)
+		case p.Edited:
+			edited = append(edited, p.Name)
+		}
+	}
+	if len(edited)+len(skipped) == 0 {
+		return Check{}, false
+	}
+	if len(skipped) > 0 {
+		return Check{Label: "Hand edits applied", OK: false, Detail: "not applied to " + strings.Join(skipped, "; ")}, true
+	}
+	return Check{Label: "Hand edits applied", OK: true, Detail: "edited by hand: " + strings.Join(edited, ", ")}, true
+}
+
+func summarizeGarment(ps []Piece, m Measurements) Summary {
+	hipGiven, bustGiven, waistGiven := m.Hip > 0, m.Bust > 0, m.Waist > 0
 	m = m.withDefaults()
 	if !hipGiven {
 		m.Hip = 0 // nothing to check the hem against
+	}
+	if !bustGiven {
+		m.Bust = 0 // nothing to check the chest against
+	}
+	if !waistGiven {
+		m.Waist = 0
 	}
 	byName := func(names ...string) *Piece {
 		for _, n := range names {
@@ -49,7 +84,7 @@ func Summarize(ps []Piece, m Measurements) Summary {
 		return nil
 	}
 	if f, b := byName("Pants front", "Shorts front"), byName("Pants back", "Shorts back"); f != nil && b != nil {
-		return summarizeTrousers(*f, *b, byName("Waistband"))
+		return summarizeTrousers(*f, *b, byName("Waistband"), m)
 	}
 	if f, b := byName("Skirt front"), byName("Skirt back"); f != nil && b != nil {
 		return summarizeSkirt(*f, *b)
@@ -59,7 +94,135 @@ func Summarize(ps []Piece, m Measurements) Summary {
 	if front == nil || back == nil || front.Landmarks["underarm"] == (Point{}) || back.Landmarks["underarm"] == (Point{}) {
 		return Summary{}
 	}
-	return summarizeShirt(*front, *back, byName("Yoke"), byName("Sleeve"), byName("Cuff"), byName("Placket", "Hidden placket"), m)
+	s := summarizeShirt(*front, *back, byName("Yoke"), byName("Sleeve"), byName("Cuff"), byName("Placket", "Hidden placket"), m)
+	top := back
+	if y := byName("Yoke"); y != nil {
+		top = y
+	}
+	if c := byName("Standing collar", "Collar stand"); c != nil {
+		if chk, ok := collarCheck(*c, *front, *top); ok {
+			s.Checks = append(s.Checks, chk)
+		}
+	}
+	if rib, sl := byName("Sleeve rib"), byName("Sleeve"); rib != nil && sl != nil {
+		opening := sl.Landmarks["frontWrist"].X - sl.Landmarks["backWrist"].X
+		if opening > 0 {
+			r := rib.Width / opening
+			s.Checks = append(s.Checks, Check{
+				Label:  "Sleeve rib stretches onto the opening",
+				OK:     r >= 0.75 && r <= 0.95,
+				Detail: fmt.Sprintf("rib %.1f cm on a %.1f cm opening: %.0f%% (a rib is cut 75-95%% of the opening)", rib.Width, opening, r*100),
+			})
+		}
+	}
+	return s
+}
+
+// collarCheck compares a band collar's neck edge (half, from centre back)
+// with the neckline it is sewn to (necklineLengths, collarTarget).
+func collarCheck(collar, front, top Piece) (Check, bool) {
+	edge, ok := collarNeckEdge(collar)
+	if !ok {
+		return Check{}, false
+	}
+	cf, ed, ok := necklineLengths(front, top)
+	if !ok {
+		return Check{}, false
+	}
+	target := collarTarget(collar.Name, cf, ed)
+	where := "centre front"
+	if target != cf {
+		where = "the front edge (over the lidah)"
+	}
+	return Check{
+		Label:  "Collar fits the neckline",
+		OK:     math.Abs(edge-target) <= 0.3,
+		Detail: fmt.Sprintf("collar %.1f cm, neckline %.1f cm to %s (half)", edge, target, where),
+	}, true
+}
+
+// collarNeckEdge is the length of a half collar's neck edge: from the
+// bottom of its centre-back fold along the bottom edge to the front end,
+// where the outline turns a corner up into the collar's front. It walks the
+// outline's own lines and curves, so the corner is a real one (where one
+// segment meets the next off line), never a steep stretch of a curve.
+func collarNeckEdge(p Piece) (float64, bool) {
+	o, ok := parseOutline(p.PathData)
+	if !ok {
+		return 0, false
+	}
+	o = o.closed()
+	n := len(o.segs)
+	if n < 3 {
+		return 0, false
+	}
+	// v[i] is where segment i starts; segment i ends at v[i+1].
+	v := make([]point, n+1)
+	v[0] = o.start
+	for i, sg := range o.segs {
+		v[i+1] = sg.p
+	}
+	// The bottom of the centre-back edge: the lowest vertex at the least x.
+	minX := v[0].x
+	for _, q := range v[:n] {
+		minX = math.Min(minX, q.x)
+	}
+	i0 := -1
+	for i, q := range v[:n] {
+		if math.Abs(q.x-minX) < 0.05 && (i0 < 0 || q.y > v[i0].y) {
+			i0 = i
+		}
+	}
+	if i0 < 0 {
+		return 0, false
+	}
+	// Segment k going forward runs v[k] -> v[k+1]; going back, segment k
+	// runs v[k+1] -> v[k] with its handles swapped.
+	type step struct {
+		from, to, c1, c2 point
+		curve            bool
+	}
+	at := func(k int, fwd bool) step {
+		k = ((k % n) + n) % n
+		sg := o.segs[k]
+		if fwd {
+			return step{v[k], sg.p, sg.c1, sg.c2, sg.curve}
+		}
+		return step{sg.p, v[k], sg.c2, sg.c1, sg.curve}
+	}
+	startDir := func(s step) point {
+		if s.curve && dist2(s.c1, s.from) > 1e-6 {
+			return sub(s.c1, s.from)
+		}
+		return sub(s.to, s.from)
+	}
+	endDir := func(s step) point {
+		if s.curve && dist2(s.to, s.c2) > 1e-6 {
+			return sub(s.to, s.c2)
+		}
+		return sub(s.to, s.from)
+	}
+	// Leave the fold along the bottom (x grows), not up the fold.
+	fwd := at(i0, true).to.x > at(i0-1, false).to.x
+	total := 0.0
+	var prev *step
+	for j := 0; j < n; j++ {
+		k := i0 + j
+		if !fwd {
+			k = i0 - 1 - j
+		}
+		s := at(k, fwd)
+		if prev != nil {
+			a, b := endDir(*prev), startDir(s)
+			la, lb := math.Hypot(a.x, a.y), math.Hypot(b.x, b.y)
+			if la > 1e-9 && lb > 1e-9 && dot(a, b)/(la*lb) < math.Cos(15*math.Pi/180) {
+				break
+			}
+		}
+		total += segLength(s.from, seg{curve: s.curve, c1: s.c1, c2: s.c2, p: s.to})
+		prev = &s
+	}
+	return total, total > 0
 }
 
 func lmPoint(p Piece, k string) (point, bool) {
@@ -285,6 +448,13 @@ func summarizeShirt(front, back Piece, yoke, sleeve, cuff, placket *Piece, m Mea
 	if len(angles) > 0 {
 		s.Checks = append(s.Checks, squareCorners("Seams meet square (shoulder, underarm, hem)", angles...))
 	}
+	if m.Bust > 0 {
+		s.Checks = append(s.Checks, Check{
+			Label:  "Chest clears the body",
+			OK:     chest-m.Bust >= minChestEase,
+			Detail: fmt.Sprintf("chest %.0f cm on a %.0f cm bust: %+.0f cm ease (at least %.0f)", chest, m.Bust, chest-m.Bust, float64(minChestEase)),
+		})
+	}
 	if m.Hip > 0 {
 		s.Checks = append(s.Checks, Check{
 			Label:  "Hem goes over the hip",
@@ -333,7 +503,14 @@ func frontEdgeOf(o outline) (x, length float64, ok bool) {
 	return 0, 0, false
 }
 
-func summarizeTrousers(front, back Piece, band *Piece) Summary {
+// minChestEase is the least a shirt's chest can clear the body by and still
+// be put on and moved in.
+const minChestEase = 4
+
+// waistbandClosure is the waistband's button overlap (draftWaistband).
+const waistbandClosure = 3.0
+
+func summarizeTrousers(front, back Piece, band *Piece, m Measurements) Summary {
 	var s Summary
 	fo, okF := parseOutline(front.PathData)
 	bo, okB := parseOutline(back.PathData)
@@ -372,6 +549,34 @@ func summarizeTrousers(front, back Piece, band *Piece) Summary {
 	}
 	if len(angles) > 0 {
 		s.Checks = append(s.Checks, squareCorners("Waist meets the side and centre seams square", angles...))
+	}
+	// Where the front and back crotch curves meet the inseams, the two
+	// corners together must make a straight line, or the sewn crotch has a point.
+	if a1, ok1 := cornerAngle(fo, lf(front, "crotchPt")); ok1 {
+		if a2, ok2 := cornerAngle(bo, lf(back, "crotchPt")); ok2 {
+			s.Checks = append(s.Checks, Check{
+				Label:  "Crotch seam runs smooth across the inseam",
+				OK:     math.Abs(a1+a2-180) <= 6,
+				Detail: fmt.Sprintf("front %.0f° + back %.0f° = %.0f° (want 180°)", a1, a2, a1+a2),
+			})
+		}
+	}
+	if band != nil && band.Name == "Waistband" {
+		wf, okWF := seamBetween(fo, lf(front, "waistSide"), lf(front, "waistCF"))
+		wb, okWB := seamBetween(bo, lf(back, "waistSide"), lf(back, "waistCF"))
+		if okWF && okWB {
+			darts := front.Landmarks["dart1w"].X + back.Landmarks["dart1w"].X + back.Landmarks["dart2w"].X
+			sewn := 2 * (wf + wb - darts)
+			s.Checks = append(s.Checks, seamsMatch("Waistband fits the waist (less its overlap)", band.Width-waistbandClosure, sewn, true, true, 0.5))
+			if m.Waist > 0 {
+				ease := sewn - m.Waist
+				s.Checks = append(s.Checks, Check{
+					Label:  "Waist ease",
+					OK:     ease >= 0 && ease <= 3,
+					Detail: fmt.Sprintf("waist %.1f cm on a %.0f cm body: %.1f cm ease (a waistband usually takes 1-3)", sewn, m.Waist, ease),
+				})
+			}
+		}
 	}
 	return s
 }

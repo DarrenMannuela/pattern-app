@@ -3,10 +3,13 @@ import { api } from "../api";
 import PatternMaker from "./PatternMaker.jsx";
 import CustomDesigner from "./CustomDesigner.jsx";
 import { customPayload } from "../lib/customDesign.js";
+import { notchMark } from "../lib/cutouts.js";
 import GarmentFlatPreview from "./GarmentFlatPreview";
 import ErrorBoundary from "./ErrorBoundary";
 import CuttingPlan from "./CuttingPlan.jsx";
 import PatternSummary from "./PatternSummary.jsx";
+import PieceEditor from "./PieceEditor.jsx";
+import { editsForVariant, variantLabel } from "../lib/revisionRequest.js";
 import SizeChartTable from "./SizeChartTable.jsx";
 import GarmentTypePicker from "./GarmentTypePicker";
 import FabricColorPicker from "./FabricColorPicker.jsx";
@@ -54,6 +57,10 @@ function PiecePreview({ piece, pxPerCm = PX_PER_CM }) {
           )}
           <g transform={`translate(${off.x},${off.y})`}>
             <path d={piece.pathData} fill="#3B7A82CC" stroke="#23272A" strokeWidth={0.4} />
+            {(piece.notches || []).flatMap((n) => n.lines || []).map((l, i) => {
+              const [[x1, y1], [x2, y2]] = notchMark(l, 0.8);
+              return <line key={`n${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#d8cba8" strokeWidth={0.3} strokeLinecap="round" />;
+            })}
             {piece.foldEdge === "left" && (
               <line x1={0} y1={-1} x2={0} y2={piece.height + 1} stroke="#8A7B54" strokeWidth={0.3} strokeDasharray="1.2,1" />
             )}
@@ -174,6 +181,10 @@ export default function OrderDetailView({ orderId, onBack }) {
   const [activeMockup, setActiveMockup] = useState(null); // { mockup, pieces }
   const [activeSizeLabel, setActiveSizeLabel] = useState(null);
   const [focusIdx, setFocusIdx] = useState(0);
+  // The piece being reshaped by hand (its name), and whether a new mockup
+  // leaves out the hand edits it would otherwise carry over.
+  const [editingPiece, setEditingPiece] = useState(null);
+  const [dropEdits, setDropEdits] = useState(false);
   const [sentAll, setSentAll] = useState(false);
   // Which step of the order is open: the size chart, the design, the drafted
   // pattern, or the cutting plan. Opens on Design once there are sizes.
@@ -479,7 +490,11 @@ export default function OrderDetailView({ orderId, onBack }) {
         payload.collar = true;
         payload.collarStyle = "polo";
       }
+      // Hand edits made for this variant (gender and block) carry over.
+      const carried = dropEdits ? [] : editsForVariant(order.mockups, payload.gender, payload.block);
+      if (carried.length) payload.edits = carried;
       const res = await api.createMockup(orderId, payload);
+      setDropEdits(false);
       setOrder(res.order);
       setUnsaved({ order: false, design: false });
       setActiveMockup({ mockup: res.mockup, pieces: res.pieces, summaries: res.summaries });
@@ -812,6 +827,8 @@ export default function OrderDetailView({ orderId, onBack }) {
   const isSkirtType = order.garmentType === "skirt";
   const isCustomType = order.garmentType === "custom";
   const isShirtType = ["school_shirt", "polo_shirt", "pe_shirt", "uniform_shirt"].includes(order.garmentType);
+  // The hand edits the next mockup carries over: the latest made for this variant.
+  const carriedEdits = editsForVariant(order.mockups, isShirtType ? gender : undefined, isShirtType ? block : undefined);
   const showCollarStyle =
     order.garmentType === "school_shirt" || (order.garmentType === "uniform_shirt" && collarEnabled);
   // Gender always passes through as given for every shirt type now
@@ -1110,6 +1127,14 @@ export default function OrderDetailView({ orderId, onBack }) {
                 onChange={(e) => setMockupNote(e.target.value)}
               />
             </div>
+            {carriedEdits.length > 0 && (
+              <span className={`carry-edits${dropEdits ? " is-off" : ""}`}>
+                Hand edits{isShirtType ? ` (${variantLabel(gender, block)})` : ""}: {carriedEdits.map((e) => e.piece).join(", ")}
+                <button type="button" className="link-btn" onClick={() => setDropEdits((v) => !v)}>
+                  {dropEdits ? "keep them" : "leave them out"}
+                </button>
+              </span>
+            )}
             <button
               className="btn-generate btn-inline"
               onClick={handleGenerate}
@@ -1216,13 +1241,35 @@ export default function OrderDetailView({ orderId, onBack }) {
                   {activePieces.map((p, i) => (
                     <button type="button" key={`${p.name}-${i}`} className={`piece-card${i === focusIdx ? " is-current" : ""}`} onClick={() => setFocusIdx(i)} aria-pressed={i === focusIdx}>
                       <PiecePreview piece={p} pxPerCm={pieceScale(activePieces)} />
+                      {p.edited && <span className="piece-edited">edited by hand</span>}
                     </button>
                   ))}
                 </div>
                 {activePieces[focusIdx] && (
                   <p className="draft-piece-notes piece-notes">
-                    <b>{activePieces[focusIdx].name}.</b> {activePieces[focusIdx].notes}
+                    <b>{activePieces[focusIdx].name}.</b> {activePieces[focusIdx].notes}{" "}
+                    {!isCustomType && (
+                      <button type="button" className="btn-add btn-inline btn-ghost" onClick={() => setEditingPiece(activePieces[focusIdx].name)}>
+                        Edit shape
+                      </button>
+                    )}
                   </p>
+                )}
+                {editingPiece && (
+                  <PieceEditor
+                    key={`${activeMockup.mockup.version}-${editingPiece}`}
+                    orderId={orderId}
+                    mockup={activeMockup.mockup}
+                    pieceName={editingPiece}
+                    sizeOrder={sizeLabels}
+                    initialSize={activeSizeLabel}
+                    onClose={() => setEditingPiece(null)}
+                    onSaved={(res) => {
+                      setOrder(res.order);
+                      setActiveMockup({ mockup: res.mockup, pieces: res.pieces, summaries: res.summaries });
+                      setEditingPiece(null);
+                    }}
+                  />
                 )}
               </section>
             )}

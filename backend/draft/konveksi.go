@@ -51,8 +51,8 @@ const (
 	kBackArmM     = 26.7 // and back: the shoulder seam sits about 2cm forward
 	kLengthM      = 72.0 // back neck to hem
 	kSleeveWidthM = 44.5 // across the sleeve at the underarm
-	kSleeveHemM   = 39.5 // across the sleeve hem
-	kSleeveLenM   = 26.0 // cap top to hem
+	kSleeveHemM   = 38.5 // across the sleeve hem (39.5 at the fold on Dad's paper, re-measured October 2026)
+	kSleeveLenM   = 24.0 // cap top to hem: 28.5 on Dad's paper with the 0.5 seam and 4 hem
 	// A long sleeve, size L, across at the underarm, off Dad's long-sleeve
 	// kemeja. The uniform's shoulders are wider and flatter than that shirt's,
 	// so the shoulder rule draftSleeve uses (shoulder width less 2) would cut
@@ -75,10 +75,10 @@ const (
 	kOverlap = 2.5
 	kFacing  = 2.5
 	kLidah   = 3.2
-	// Allowances on Dad's paper: 0.5 on seams, a 1.5 shirt hem, a 2.5 sleeve hem.
+	// Allowances on Dad's paper: 0.5 on seams, a 1.5 shirt hem, a 4 sleeve hem.
 	kSeamAllow      = 0.5
 	kHemAllow       = 1.5
-	kSleeveHemAllow = 2.5
+	kSleeveHemAllow = 4.0
 )
 
 // What each size step adds (or, down, takes off).
@@ -91,7 +91,7 @@ const (
 	kArmholeStep     = 1.0
 	kLengthStep      = 1.5
 	kSleeveWidthStep = 1.5
-	kSleeveHemStep   = 1.3
+	kSleeveHemStep   = 1.5
 	kSleeveLenStep   = 0.5
 	// A size not on the chart is placed by the person's chest: this much
 	// room on top of it. The shop's M (98) then fits a 92cm chest.
@@ -304,6 +304,10 @@ const (
 	kCapCrownHandle  = 0.60 // of the half width: how broad the dome is at the top
 )
 
+// maxSleeveHemTilt is how far a straight sleeve hem may meet its tapering
+// side off square (the summary's sewing check allows the same).
+const maxSleeveHemTilt = 14.5 * math.Pi / 180
+
 // konveksiCapControls are the Bézier controls of the shop cap: crown to back
 // underarm (backC1, backC2), then front underarm to crown (frontC1, frontC2).
 func konveksiCapControls(halfBicep, capHeight, tilt float64) (backC1, backC2, frontC1, frontC2 point) {
@@ -337,6 +341,10 @@ func konveksiSleeve(g konveksiGeom, armhole, length float64) Piece {
 		}
 		capHeight = (lo + hi) / 2
 		length = math.Max(length, capHeight+3)
+		// More than 15° off square, the straight hem would leave a visible
+		// point at the underarm seam: the biggest sizes, whose cap grows
+		// faster than the sleeve gets longer, keep a little more hem width.
+		halfHem = math.Max(halfHem, halfBicep-math.Tan(maxSleeveHemTilt)*(length-capHeight))
 		tilt = math.Atan2(halfBicep-halfHem, length-capHeight)
 	}
 	width := 2 * halfBicep
@@ -443,7 +451,7 @@ func konveksiCollar(neckLen float64, inner bool) Piece {
 // the same set of pieces DraftShirt hands out (front, back, sleeve, collar,
 // the front's lidah, and the extras), so the preview, the pattern sheet and
 // the cutting layout treat it like any other shirt.
-func draftKonveksiShirt(sp konveksiSpec, m Measurements, opts ShirtOptions) []Piece {
+func draftKonveksiShirt(label string, sp konveksiSpec, m Measurements, opts ShirtOptions) []Piece {
 	g := konveksiGeometry(sp)
 	// A size whose hip is wider than the chart's hem gets its side seams
 	// flared out from the underarm until the hem goes over the hip with 2cm
@@ -462,14 +470,26 @@ func draftKonveksiShirt(sp konveksiSpec, m Measurements, opts ShirtOptions) []Pi
 	if opts.HemStyle != "straight" && opts.HemStyle != "" {
 		rise += hemRise // a curved (shirttail) hem
 	}
-	front, frontArm, frontNeck := konveksiPanel(g.frontNeck, g.front, g.frontUnderY, g.frontHemY, g.frontTip, g.neckW, false, flare, rise)
-	back, backArm, backNeck := konveksiPanel(g.backNeck, g.backHalf, g.backUnderY, g.backHemY, g.backTip, g.neckW, true, flare, rise)
-	if flare > 0 {
-		front.Notes += fmt.Sprintf(" The side seam flares %.1fcm out to the hem so it goes over a %.0fcm hip.", flare, m.Hip)
+	var front, back Piece
+	var frontArm, backArm, frontNeck, backNeck float64
+	womens := opts.Gender == "female"
+	if womens {
+		var sleeveLen float64
+		front, back, frontArm, backArm, frontNeck, backNeck, g, sleeveLen = konveksiWomensBody(label, m, opts)
+		sp.sleeveLen = sleeveLen
+		front.Name, back.Name = "Shirt front", "Shirt back"
+		front.Notes = "Half front, center front (left edge) on fold. The shop's uniform for women: a fitted body with a bust dart and waist shaping (the Bunka women's block), with the shop's sleeve, collar and allowances. Drafted from the pattern books: check it against a real women's uniform."
+		back.Notes = "Full back, cut as one whole piece (not on a fold), with its waist darts. The shop's uniform for women."
+	} else {
+		front, frontArm, frontNeck = konveksiPanel(g.frontNeck, g.front, g.frontUnderY, g.frontHemY, g.frontTip, g.neckW, false, flare, rise)
+		back, backArm, backNeck = konveksiPanel(g.backNeck, g.backHalf, g.backUnderY, g.backHemY, g.backTip, g.neckW, true, flare, rise)
+		front.Name, back.Name = "Shirt front", "Shirt back"
+		front.Notes = "Half front, center front (left edge) on fold. The shop's uniform block: straight side seam, flat shoulder set forward."
+		if flare > 0 {
+			front.Notes += fmt.Sprintf(" The side seam flares %.1fcm out to the hem so it goes over a %.0fcm hip.", flare, m.Hip)
+		}
+		back.Notes = "Full back, cut as one whole piece (not on a fold), as on the shop's paper pattern: no yoke, no centre seam. The shop's uniform block."
 	}
-	front.Name, back.Name = "Shirt front", "Shirt back"
-	front.Notes = "Half front, center front (left edge) on fold. The shop's uniform block: straight side seam, flat shoulder set forward."
-	back.Notes = "Full back, cut as one whole piece (not on a fold), as on the shop's paper pattern: no yoke, no centre seam. The shop's uniform block."
 	back.CutFull = true
 	if sp.clamped {
 		front.Notes += " This size is beyond the shop chart (3XS-7XL): drafted as the nearest end of it."
@@ -490,8 +510,12 @@ func draftKonveksiShirt(sp konveksiSpec, m Measurements, opts ShirtOptions) []Pi
 		mm := m.withDefaults()
 		sleeveLen := mm.SleeveLength - cuffDepth/sleeveLengthFraction(opts.SleeveStyle)
 		// draftSleeve cuts a uniform sleeve the shoulder width less 2 wide: give
-		// it the width that comes out at Dad's (L is one step above M).
+		// it the width that comes out at Dad's (L is one step above M), or for
+		// the women's uniform, its own sleeve's.
 		across := kLongSleeveL + kSleeveWidthStep*(sp.step-1) + 2
+		if womens {
+			across = 2*g.halfBicep + 2
+		}
 		sleeve = draftSleeve(frontArm+backArm, sleeveLen, mm.UpperArm, mm.Wrist, kBodyEase, across, opts.SleeveStyle, "Sleeve")
 		sleeve.SeamAllow, sleeve.HemAllow = kSeamAllow, kSeamAllow // sewn to the cuff
 		cuff := draftCuff(mm.Wrist)
@@ -539,7 +563,12 @@ func draftKonveksiShirt(sp konveksiSpec, m Measurements, opts ShirtOptions) []Pi
 		f := &pieces[0]
 		if o, ok := parseOutline(f.PathData); ok {
 			if wider, edge, ok := o.extendLeft(kOverlap + kFacing); ok {
-				f.Outline = f.PathData
+				// The panel before its front edge was added; a women's front
+				// already keeps one with its darts closed, which its side seam
+				// is measured along.
+				if f.Outline == "" {
+					f.Outline = f.PathData
+				}
 				f.PathData = wider.path()
 				f.FoldEdge = ""
 				f.Qty = 2

@@ -962,7 +962,12 @@ func TestShopShirtL(t *testing.T) {
 	near(t, "sleeve length, cuff included (shop: 63)", got["sleeve"], 63, 0.5)
 	front := pieceNamed(t, ps, "Shirt front")
 	near(t, "front length, collar to hem (shop: 67)", front.Landmarks["hemCentre"].Y-frontNeckDepth(m.Neck/5), 67, 1)
-	near(t, "collar stand (shop: 45)", 2*pieceNamed(t, ps, "Collar stand").Width, 45, 1.5)
+	// The stand is fitted to the neckline it is sewn to, to the button edge
+	// (fitCollarsToNeckline): 42.8 here. The shop shirt's stand is 45. It
+	// used to come out near 45 only because it was drafted about 1cm a side
+	// longer than its own neckline, which can't be sewn. The 40cm neck is
+	// assumed, not measured: the shop shirt's neckline is open (2026-12-17).
+	near(t, "collar stand (shop: 45; ours follows our neckline)", 2*pieceNamed(t, ps, "Collar stand").Width, 45, 2.5)
 	near(t, "placket (shop: 3)", 2*pieceNamed(t, ps, "Hidden placket").Width, 6, 0.01) // drawn on the fold: 3cm finished, 6 unfolded
 }
 

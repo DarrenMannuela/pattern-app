@@ -113,7 +113,10 @@ type ShirtOptions struct {
 	// shop chart that Konveksi re-anchors.
 	Block    string          `json:"block,omitempty"`
 	Konveksi KonveksiOptions `json:"konveksi,omitempty"`
-	AddOns   AddOns          `json:"addOns"`
+	// Edits are the pattern maker's hand edits to the drafted pieces (see
+	// ApplyEdits), made for this revision's variant and block.
+	Edits  []PieceEdit `json:"edits,omitempty"`
+	AddOns AddOns      `json:"addOns"`
 }
 
 // shirtScye is the underarm depth measured down from the neck-point
@@ -175,7 +178,7 @@ func fitEase(fit string) float64 {
 // shop chart rather than by their measurements.
 func DraftShirtSize(label string, m Measurements, opts ShirtOptions) []Piece {
 	if opts.Block == BlockKonveksi && opts.CollarStyle != "polo" {
-		return wholeCollars(draftKonveksiShirt(konveksiSpecFor(label, m, opts.Konveksi), m, opts))
+		return wholeCollars(fitCollarsToNeckline(draftKonveksiShirt(label, konveksiSpecFor(label, m, opts.Konveksi), m, opts)))
 	}
 	return wholeCollars(DraftShirt(m, opts))
 }
@@ -329,7 +332,7 @@ func DraftShirt(m Measurements, opts ShirtOptions) []Piece {
 		}
 		pieces = []Piece{front, back, sleeve}
 		if opts.SleeveStyle == "half" {
-			rib := draftSleeveRib(sleeve.Width)
+			rib := draftSleeveRib(sleeve.Landmarks["frontWrist"].X - sleeve.Landmarks["backWrist"].X)
 			if opts.SleeveFabric == "contrast" {
 				rib.Fabric = "contrast"
 			}
@@ -454,7 +457,7 @@ func DraftShirt(m Measurements, opts ShirtOptions) []Piece {
 			}
 		}
 	}
-	return pieces
+	return fitCollarsToNeckline(pieces)
 }
 
 // buttonExtension is the lidah: how far a front that buttons reaches past

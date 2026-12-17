@@ -29,8 +29,8 @@ func TestKonveksiSizeMIsTheShopPattern(t *testing.T) {
 	near(t, "hem (straight sides)", finishedOf(s, "hem"), 98, 0.2)
 	near(t, "shoulder width", finishedOf(s, "shoulder"), 47.7, 0.6)
 	near(t, "sleeve width", finishedOf(s, "bicep"), 44.5, 0.2)
-	near(t, "sleeve hem", finishedOf(s, "opening"), 39.5, 0.2)
-	near(t, "sleeve length", finishedOf(s, "sleeve"), 26, 0.4)
+	near(t, "sleeve hem", finishedOf(s, "opening"), 38.5, 0.2)
+	near(t, "sleeve length", finishedOf(s, "sleeve"), 24, 0.4)
 
 	front, back, sleeve := pieceNamed(t, ps, "Shirt front"), pieceNamed(t, ps, "Shirt back"), pieceNamed(t, ps, "Sleeve")
 	cb := back.Landmarks["hemCentre"].Y - kBackNeckM
@@ -70,7 +70,7 @@ func TestKonveksiSizeMIsTheShopPattern(t *testing.T) {
 			left, right = math.Min(left, q.x-sleeve.CutOffset.X), math.Max(right, q.x-sleeve.CutOffset.X)
 		}
 	}
-	near(t, "sleeve hem allowance", lowest-bw.Y, 2.5, 0.05)
+	near(t, "sleeve hem allowance", lowest-bw.Y, kSleeveHemAllow, 0.05)
 	if left > bw.X-0.5-0.2 || right < fw.X+0.5+0.2 {
 		t.Errorf("the hem's cut corners should stick out past the sides (Dad's points): %.1f..%.1f on a %.1f..%.1f hem", left, right, bw.X, fw.X)
 	}
@@ -89,8 +89,8 @@ func TestKonveksiSizeMIsTheShopPattern(t *testing.T) {
 		t.Errorf("interfacing: no allowance %v, %.1f long on a %.1f collar: want cut to size, 2cm short", inner.NoAllowance, inner.Width, collar.Width)
 	}
 
-	// Dad's allowances: 0.5 seams, a 1.5 hem, 2.5 on the sleeve hem.
-	if front.SeamAllow != 0.5 || front.HemAllow != 1.5 || sleeve.HemAllow != 2.5 {
+	// Dad's allowances: 0.5 seams, a 1.5 hem, 4 on the sleeve hem.
+	if front.SeamAllow != 0.5 || front.HemAllow != 1.5 || sleeve.HemAllow != 4 {
 		t.Errorf("allowances: seam %.1f, hem %.1f, sleeve hem %.1f", front.SeamAllow, front.HemAllow, sleeve.HemAllow)
 	}
 }
@@ -334,7 +334,9 @@ func TestEveryCollarCutWhole(t *testing.T) {
 				}
 				found++
 				half := Finish(Piece{Name: raw[i].Name, PathData: raw[i].PathData, FoldEdge: "left", SeamAllow: raw[i].SeamAllow, HemAllow: raw[i].HemAllow, NoAllowance: raw[i].NoAllowance})
-				near(t, fmt.Sprintf("%q %s %s width", block, style, p.Name), p.CutWidth, 2*half.CutWidth, 0.3)
+				// 0.4: at a sharp collar point the mitred allowance's tip comes
+				// out up to 0.15cm shorter each side unfolded than on the half.
+				near(t, fmt.Sprintf("%q %s %s width", block, style, p.Name), p.CutWidth, 2*half.CutWidth, 0.4)
 				near(t, fmt.Sprintf("%q %s %s height", block, style, p.Name), p.CutHeight, half.CutHeight, 0.3)
 				if !p.CutFull {
 					t.Errorf("block %q %s: %s is still a half on the fold", block, style, p.Name)
@@ -383,4 +385,46 @@ func lowestAt(pts []point, x float64) float64 {
 		}
 	}
 	return low
+}
+
+// The women's uniform: Dad's sleeve, collar and allowances on a fitted
+// women's body. Every size sews; M is 96 round the chest finished, 64 long
+// from the back neck; the front has its bust dart. Unisex keeps the men's.
+func TestKonveksiWomensUniform(t *testing.T) {
+	for _, label := range []string{"XS", "S", "M", "L", "XL", "2XL", "3XL", "5XL"} {
+		for _, sleeve := range []string{"half", "full"} {
+			opts := konveksiOpts()
+			opts.Gender, opts.SleeveStyle = "female", sleeve
+			ps := FinishAll(DraftShirtSize(label, Measurements{}, opts))
+			s := Summarize(ps, Measurements{})
+			if len(s.Checks) == 0 {
+				t.Fatalf("%s %s: no checks ran", label, sleeve)
+			}
+			for _, c := range s.Checks {
+				if !c.OK {
+					t.Errorf("women's %s %s sleeve: %s: %s", label, sleeve, c.Label, c.Detail)
+				}
+			}
+		}
+	}
+	opts := konveksiOpts()
+	opts.Gender = "female"
+	ps := DraftShirtSize("M", Measurements{}, opts)
+	s := Summarize(ps, Measurements{})
+	near(t, "women's M chest", finishedOf(s, "chest"), 96, 0.6)
+	near(t, "women's M sleeve width", finishedOf(s, "bicep"), 36, 0.3)
+	front := pieceNamed(t, ps, "Shirt front")
+	if len(front.Darts) == 0 {
+		t.Error("the women's front has no dart")
+	}
+	if front.SeamAllow != kSeamAllow || pieceNamed(t, ps, "Sleeve").HemAllow != kSleeveHemAllow {
+		t.Error("the women's uniform should keep Dad's allowances")
+	}
+	pieceNamed(t, ps, "Standing collar")
+	pieceNamed(t, ps, "Hidden placket")
+	opts.Gender = "unisex"
+	uni := pieceNamed(t, DraftShirtSize("M", Measurements{}, opts), "Shirt front")
+	if len(uni.Darts) != 0 {
+		t.Error("unisex should keep the men's uniform (no darts)")
+	}
 }
