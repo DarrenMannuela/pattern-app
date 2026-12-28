@@ -1,68 +1,93 @@
-// Small reference-illustration icons for the garment-type picker —
-// simple line silhouettes so someone can recognize the garment shape
-// before generating anything, not derived from real pattern math.
+// Small garment pictures for the type picker and the orders list, so a
+// garment is recognised by its shape before its name is read. Simple shapes,
+// not drawn from real pattern math. "gi-body" is the cloth and "gi-trim" the
+// contrast (collar, bands): outlined on their own, filled in the order's own
+// colours by .garment-tile.
+const SHIRT = "M13 5.5 6 8.8 2 17l5.4 2.4L9 16.6V32h18V16.6l1.6 2.8L34 17l-4-8.2-7-3.3Q18 9.6 13 5.5Z";
+
 const ICONS = {
   school_shirt: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M17 6 L11 10 L8 8 L2 12 L5 17 L8 15 L8 34 L28 34 L28 15 L31 17 L34 12 L28 8 L25 10 Z" />
-      <path d="M17 6 L14.5 10 L18 13 L21.5 10 L19 6" />
-    </g>
+    <>
+      <path className="gi-body" d={SHIRT} />
+      <path className="gi-trim" d="M13.4 4.4 10.6 7l3.6 5L18 9ZM22.6 4.4 25.4 7l-3.6 5L18 9Z" />
+      <path d="M18 9.4V32" />
+      <path d="M20.8 17h4v4.4h-4Z" />
+    </>
   ),
   polo_shirt: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M17 6 L11 10 L8 8 L2 12 L5 17 L8 15 L8 34 L28 34 L28 15 L31 17 L34 12 L28 8 L25 10 Z" />
-      <path d="M17 6 L14.5 10 L18 13 L21.5 10 L19 6" />
-    </g>
+    <>
+      <path className="gi-body" d={SHIRT} />
+      <path className="gi-trim" d="M13.4 4.4 10.6 7l3.6 5L18 9ZM22.6 4.4 25.4 7l-3.6 5L18 9Z" />
+      <path className="gi-trim" d="M16.6 10v7.4h2.8V10L18 9Z" />
+      <path d="m3.2 14.8 5.2 2.4M32.8 14.8l-5.2 2.4" />
+    </>
   ),
   pe_shirt: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M16 6 L9 9 L2 13 L6 19 L9 17 L9 34 L27 34 L27 17 L30 19 L34 13 L27 9 L20 6 Z" />
-      <path d="M14.5 6 Q18 10 21.5 6" />
-    </g>
+    <>
+      <path className="gi-body" d={SHIRT} />
+      <path className="gi-trim" d="M13 5.5Q18 9.6 23 5.5l-1.6-.8Q18 7.4 14.6 4.7Z" />
+      <path className="gi-trim" d="m3.4 14.1 5 2.3-1 3L2 17ZM32.6 14.1l-5 2.3 1 3L34 17Z" />
+    </>
   ),
   uniform_shirt: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M16 6 L9 9 L2 13 L6 19 L9 17 L9 34 L27 34 L27 17 L30 19 L34 13 L27 9 L20 6 Z" />
-      <path d="M14.5 6 Q18 10 21.5 6" strokeDasharray="2.5,2.5" />
-    </g>
+    <>
+      <path className="gi-body" d={SHIRT} />
+      <path className="gi-trim" d="M13 5.7 13.9 3h8.2l.9 2.7Q18 9.4 13 5.7Z" />
+      <path d="M18 8v24M20.8 17h4M11.2 17h4" />
+    </>
   ),
   pants: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M8 4 L28 4 L28 9 L18.5 9 L19.5 34 L14 34 L13 12 L12 34 L6.5 34 L7.5 9 L8 9 Z" />
-      <line x1="8" y1="4" x2="28" y2="4" strokeWidth="3.2" />
-    </g>
+    <>
+      <path className="gi-body" d="M10 4h16l2 28h-7L18 14l-3 18H8Z" />
+      <path className="gi-trim" d="M10 4h16l.3 3.4H9.7Z" />
+      <path d="M18 7.4V14M12.8 7.6l-2.6 4M23.2 7.6l2.6 4" />
+    </>
   ),
   shorts: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M8 4 L28 4 L28 9 L19 9 L19.5 22 L14 22 L13 12 L12 22 L6.5 22 L7.5 9 L8 9 Z" />
-      <line x1="8" y1="4" x2="28" y2="4" strokeWidth="3.2" />
-    </g>
+    <>
+      <path className="gi-body" d="M9.5 6h17L30 26h-9.6L18 17l-2.4 9H6Z" />
+      <path className="gi-trim" d="M9.5 6h17l.6 3.4H8.9Z" />
+      <path d="M18 9.4V17" />
+    </>
   ),
   skirt: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M11 4 L25 4 L31 32 L5 32 Z" />
-      <line x1="11" y1="4" x2="25" y2="4" strokeWidth="3.2" />
-    </g>
+    <>
+      <path className="gi-body" d="M12 5h12l7 25.5Q18 33.5 5 30.5Z" />
+      <path className="gi-trim" d="M12 5h12l.9 3.4H11.1Z" />
+      <path d="m15 13-2.6 17M21 13l2.6 17" />
+    </>
   ),
   custom: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M13 6 L8 9 L3 13 L6 18 L8 16 L8 33 L22 33" strokeDasharray="3,2.5" />
-      <path d="M31 8 L34 11 L20 25 L16 26 L17 22 Z" />
-      <path d="M28 11 L31 14" />
-    </g>
+    <>
+      <path className="gi-body" strokeDasharray="3 2.4" d="M13 5.5 6 8.8 2 17l5.4 2.4L9 16.6V32h13" />
+      <path className="gi-trim" d="m30.5 11.5 3.4 3.4-12.4 12.4-4.6 1.2 1.2-4.6Z" />
+    </>
   ),
   other: (
-    <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
-      <path d="M18 4 L30 16 L18 28 L10 28 L10 4 Z" />
-      <circle cx="15" cy="9" r="1.6" fill="currentColor" stroke="none" />
-    </g>
+    <>
+      <path d="M13 13V9.4a5 5 0 0 1 10 0V13" />
+      <path className="gi-body" d="M7 13h22l1.6 19H5.4Z" />
+      <path className="gi-trim" d="M14.4 19.5h7.2v6h-7.2Z" />
+    </>
   ),
 };
 
 export default function GarmentIcon({ type, size = 36 }) {
   return (
-    <svg viewBox="0 0 36 36" width={size} height={size}>
+    <svg className="garment-icon" viewBox="0 0 36 36" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
       {ICONS[type] || ICONS.other}
     </svg>
+  );
+}
+
+// The garment in the order's own fabric and trim colours, on a tile.
+export function GarmentTile({ type, colors, size = 48 }) {
+  const style = { width: size, height: size };
+  if (colors?.main) style["--cloth"] = colors.main;
+  if (colors?.accent || colors?.main) style["--trim"] = colors.accent || colors.main;
+  return (
+    <span className="garment-tile" style={style}>
+      <GarmentIcon type={type} size={Math.round(size * 0.74)} />
+    </span>
   );
 }

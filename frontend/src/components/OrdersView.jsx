@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import GarmentTypePicker from "./GarmentTypePicker";
 import BackupStatus from "./BackupStatus.jsx";
+import Icon from "./Icon.jsx";
+import NewOrderPanel from "./NewOrderPanel.jsx";
+import { GarmentTile } from "./GarmentIcons.jsx";
 import { GARMENT_LABELS } from "../lib/garmentTypes.js";
-
-const STATUS_LABELS = {
-  consultation: "Consultation",
-  mockup: "Mockup",
-  revision: "Revision",
-  approved: "Approved",
-};
+import { STATUS_LABELS } from "../lib/orderStatus.js";
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -30,12 +26,9 @@ function matches(o, query) {
 export default function OrdersView({ onOpenOrder }) {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState(null);
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [garmentType, setGarmentType] = useState("school_shirt");
+  const [creating, setCreating] = useState(false); // the new-order panel is open
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [formOpen, setFormOpen] = useState(false); // the new-order form, on a phone
 
   function reload() {
     api
@@ -51,24 +44,6 @@ export default function OrdersView({ onOpenOrder }) {
     .filter((o) => (statusFilter === "all" || o.status === statusFilter) && matches(o, query))
     .sort((a, b) => lastTouched(b) - lastTouched(a) || Number(b.id) - Number(a.id));
 
-  async function handleCreate() {
-    if (!name.trim()) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const order = await api.createOrder({
-        customerName: name.trim(),
-        garmentType,
-      });
-      setName("");
-      onOpenOrder(order.id);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setCreating(false);
-    }
-  }
-
   async function handleDelete(o, e) {
     e.stopPropagation();
     const what = `"${o.customerName || "Untitled order"}" (${GARMENT_LABELS[o.garmentType] || o.garmentType}, ${plural(o.mockups?.length || 0, "revision")})`;
@@ -82,101 +57,101 @@ export default function OrdersView({ onOpenOrder }) {
   }
 
   return (
-    <div className="tab-body">
-      <aside className="sidebar">
-        <div className="sidebar-head">
+    <main className="page">
+      <header className="page-head">
+        <div>
           <h1>Orders</h1>
-          {/* On a phone the new-order form folds away behind this button. */}
-          <button type="button" className="phone-only btn-add btn-inline" onClick={() => setFormOpen((o) => !o)} aria-expanded={formOpen}>
-            {formOpen ? "Close" : "+ New order"}
+          <BackupStatus />
+        </div>
+        <button type="button" className="btn-add btn-inline" onClick={() => setCreating(true)}>
+          <Icon name="plus" size={16} /> New order
+        </button>
+      </header>
+      {creating && <NewOrderPanel onClose={() => setCreating(false)} onCreated={onOpenOrder} />}
+
+      {orders && error && <p className="error" role="alert">{error}</p>}
+      {!orders && !error && (
+        <div className="order-list" role="status">
+          <span className="visually-hidden">Loading orders…</span>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div className="order-row is-loading" key={i} aria-hidden="true">
+              <span className="skeleton skeleton-tile" />
+              <span className="skeleton skeleton-line" />
+            </div>
+          ))}
+        </div>
+      )}
+      {!orders && error && (
+        <div className="card empty load-failed" role="alert">
+          <p>Couldn't load your orders.</p>
+          <p className="load-failed-detail">{error}</p>
+          <div className="load-failed-actions">
+            <button
+              className="btn-add btn-inline"
+              onClick={() => {
+                setError(null);
+                reload();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {orders && orders.length === 0 && (
+        <div className="step-empty">
+          <p>No orders yet. Start one for a customer, then add its sizes, design the garment and plan the cutting.</p>
+          <button type="button" className="btn-add btn-inline" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={16} /> New order
           </button>
         </div>
-        <p className="sub">
-          Every uniform order starts here. Create one for a customer,
-          then open it to build out the size chart, pick a fabric, and
-          generate a mockup.
-        </p>
-
-        <div className={`phone-fold${formOpen ? " is-open" : ""}`}>
-        <div className="field">
-          <label>Customer / school name</label>
-          <input
-            type="text"
-            placeholder="e.g. SDN 01 Menteng"
-            maxLength={200}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        <label style={{ display: "block", fontSize: "11.5px", color: "var(--text-3)", marginBottom: 8 }}>
-          Garment type
-        </label>
-        <GarmentTypePicker value={garmentType} onChange={setGarmentType} />
-
-        <button
-          className="btn-generate"
-          onClick={handleCreate}
-          disabled={creating || !name.trim()}
-        >
-          {creating ? "Creating…" : "+ New order"}
-        </button>
-        </div>
-
-        {error && <p className="error">{error}</p>}
-        <BackupStatus />
-      </aside>
-
-      <main>
-        {!orders && !error && <p className="empty">Loading orders…</p>}
-        {!orders && error && (
-          <div className="empty load-failed" role="alert">
-            <p>Couldn't load your orders.</p>
-            <p className="load-failed-detail">{error}</p>
-            <div className="load-failed-actions">
-              <button
-                className="btn-add btn-inline"
-                onClick={() => {
-                  setError(null);
-                  reload();
-                }}
-              >
-                Try again
-              </button>
-            </div>
-          </div>
-        )}
-        {orders && orders.length === 0 && (
-          <p className="empty">
-            No orders yet — create one on the left to get started.
-          </p>
-        )}
-        {orders && orders.length > 0 && (
-          <>
-            <div className="orders-toolbar">
+      )}
+      {orders && orders.length > 0 && (
+        <>
+          <div className="orders-toolbar">
+            <div className="search-box">
+              <Icon name="search" size={16} />
               <input
                 type="search"
                 className="orders-search"
-                placeholder="Search customer, garment or order number"
+                placeholder="Search customer, garment or number"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search orders"
               />
-              <div className="pm-fit-chips" role="radiogroup" aria-label="Show orders by status">
-                {["all", ...Object.keys(STATUS_LABELS)].map((st) => {
-                  const n = st === "all" ? orders.length : orders.filter((o) => o.status === st).length;
-                  if (st !== "all" && !n) return null;
-                  return (
-                    <button type="button" key={st} role="radio" aria-checked={statusFilter === st} className={`pm-ref-chip${statusFilter === st ? " pm-ref-chip-on" : ""}`} onClick={() => setStatusFilter(st)}>
-                      {st === "all" ? "All" : STATUS_LABELS[st]} <span className="orders-chip-count">{n}</span>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
-            {shown.length === 0 && <p className="empty">No orders match.</p>}
+            <div className="pm-fit-chips" role="radiogroup" aria-label="Show orders by status">
+              {["all", ...Object.keys(STATUS_LABELS)].map((st) => {
+                const n = st === "all" ? orders.length : orders.filter((o) => o.status === st).length;
+                if (st !== "all" && !n) return null;
+                return (
+                  <button type="button" key={st} role="radio" aria-checked={statusFilter === st} className={`pm-ref-chip${statusFilter === st ? " pm-ref-chip-on" : ""}`} onClick={() => setStatusFilter(st)}>
+                    {st === "all" ? "All" : STATUS_LABELS[st]} <span className="orders-chip-count">{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {shown.length === 0 && (
+            <div className="step-empty">
+              <p>No orders match{query.trim() ? ` "${query.trim()}"` : ""}.</p>
+              <button
+                type="button"
+                className="btn-add btn-inline btn-ghost"
+                onClick={() => {
+                  setQuery("");
+                  setStatusFilter("all");
+                }}
+              >
+                Show all orders
+              </button>
+            </div>
+          )}
+          {shown.length > 0 && (
             <div className="order-list">
               {shown.map((o) => (
                 <div className="order-row" key={o.id} onClick={() => onOpenOrder(o.id)}>
+                  <GarmentTile type={o.garmentType} colors={o.previewColors} />
                   <div className="order-row-main">
                     <button
                       type="button"
@@ -188,31 +163,29 @@ export default function OrdersView({ onOpenOrder }) {
                     >
                       {o.customerName || "Untitled order"}
                     </button>
-                    <span className="order-row-garment mono">
+                    <span className="order-row-garment">
                       {GARMENT_LABELS[o.garmentType] || o.garmentType} · #{o.id}
                     </span>
                   </div>
-                  <div className="order-row-meta">
-                    <span className="order-status" data-status={o.status}>
-                      {STATUS_LABELS[o.status] || o.status}
-                    </span>
-                    <span className="mono order-row-count">
-                      {plural(o.sizes?.length || 0, "size")}
-                      {pieces(o) ? ` · ${pieces(o)} pcs` : ""} · {plural(o.mockups?.length || 0, "revision")}
-                    </span>
-                    <span className="mono order-row-date" title="Last changed">
-                      {shortDate(o)}
-                    </span>
-                    <button className="order-row-delete" onClick={(e) => handleDelete(o, e)} title="Delete order" aria-label={`Delete ${o.customerName || "order"}`}>
-                      ×
-                    </button>
-                  </div>
+                  <span className="order-status" data-status={o.status}>
+                    {STATUS_LABELS[o.status] || o.status}
+                  </span>
+                  <span className="order-row-count">
+                    {o.sizes?.length ? `${plural(o.sizes.length, "size")} · ${pieces(o)} pcs` : "No sizes yet"}
+                  </span>
+                  <span className="order-row-revisions">{o.mockups?.length ? plural(o.mockups.length, "revision") : "Not drafted"}</span>
+                  <span className="order-row-date" title="Last changed">
+                    {shortDate(o)}
+                  </span>
+                  <button type="button" className="icon-btn order-row-delete" onClick={(e) => handleDelete(o, e)} title="Delete order" aria-label={`Delete ${o.customerName || "order"}`}>
+                    <Icon name="trash" />
+                  </button>
                 </div>
               ))}
             </div>
-          </>
-        )}
-      </main>
-    </div>
+          )}
+        </>
+      )}
+    </main>
   );
 }

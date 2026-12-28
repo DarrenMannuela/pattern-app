@@ -7,11 +7,12 @@ import { formatElapsed, useElapsed } from "../lib/useElapsed.js";
 import { fabricName } from "../lib/fabricKeys.js";
 
 
-function Field({ label, hint, children }) {
+function Field({ label, hint, note, children }) {
   return (
     <label className="cutplan-field" title={hint}>
       <span>{label}</span>
       {children}
+      {note && <small>{note}</small>}
     </label>
   );
 }
@@ -53,9 +54,9 @@ function ActualCut({ actual, onSave, plan, reservePercent, onPlanAtWidth }) {
 
   const c = compareActual(plan, actual, reservePercent);
   return (
-    <div className="cutplan-actual">
-      <div className="pm-slot-title">What the cut really used</div>
-      <p className="note" style={{ marginTop: 2 }}>
+    <div className="cutplan-actual card">
+      <h2>What the cut really used</h2>
+      <p className="note">
         After this order is cut, enter the fabric it took. The plan is then checked against your cutting room, not just
         against published figures.
       </p>
@@ -142,11 +143,11 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
 
   return (
     <section className="cutplan">
-      <h2 style={{ fontSize: 15, margin: "0 0 4px" }}>Cutting plan</h2>
-      <p className="note" style={{ marginTop: 0 }}>
-        How this order is cut: the sizes are split into lays, each a stack of plies of fabric cut to one marker
-        (a nested layout of a few garments). Pieces of different sizes fill each other's gaps, so mixed markers
-        usually use less cloth. Worked out from revision v{version}'s own pieces and its saved quantities.
+      <div className="cutplan-setup card">
+      <h2>Cutting plan</h2>
+      <p className="note">
+        Splits revision v{version}'s quantities into lays: a stack of fabric layers (plies) cut to one marker, a nested
+        layout of a few garments.
       </p>
       <p className="note cutplan-roll">
         {fabric?.widthCm ? (
@@ -167,13 +168,15 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
         >
           <input type="text" inputMode="decimal" value={form.fabricWidth} onChange={set("fabricWidth")} />
         </Field>
-        <Field label="Plies per lay" hint="The tallest stack your cutting machine takes. Usually 50 to 100.">
+        <Field label="Plies per lay" note="usually 50 to 100" hint="The tallest stack your cutting machine takes.">
           <input type="text" inputMode="numeric" value={form.maxPlies} onChange={set("maxPlies")} />
         </Field>
-        <Field label="Garments per marker" hint="More per marker is a longer table and a harder spread. 4 is usual.">
+        <Field label="Garments per marker" note="4 is usual" hint="More per marker is a longer table and a harder spread.">
           <input type="text" inputMode="numeric" value={form.maxGarments} onChange={set("maxGarments")} />
         </Field>
-        <label className="check cutplan-check">
+      </div>
+      <div className="cutplan-checks">
+        <label className="check cutplan-check" title="Pieces of different sizes fill each other's gaps, so mixed markers usually use less cloth.">
           <input type="checkbox" checked={form.mixSizes} onChange={set("mixSizes")} />
           Mix sizes in a marker
         </label>
@@ -200,7 +203,7 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
       </div>
 
       <button type="button" className="link-btn" onClick={() => setMore((m) => !m)} aria-expanded={more}>
-        {more ? "Hide more options" : "More options: stripes and checks, shrinkage, end allowance, reserve, weight"}
+        {more ? "Fewer options" : "More options: stripes, shrinkage, reserve, weight"}
       </button>
       {more && (
         <div className="cutplan-form cutplan-more">
@@ -241,28 +244,24 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
       </div>
       {error && <p className="error">{error}</p>}
 
-      {onSaveActual && (
-        <ActualCut
-          actual={actualFabric}
-          onSave={onSaveActual}
-          plan={result?.plans.find((p) => p.fabric === "main")}
-          reservePercent={Number(String(form.reservePercent).replace(",", ".")) || 0}
-          onPlanAtWidth={(w) => {
-            setForm((f) => ({ ...f, fabricWidth: String(w) }));
-            setResult(null);
-          }}
-        />
-      )}
+      </div>
 
+      <div className="cutplan-out">
+      {!result && (
+        <div className="step-empty cutplan-waiting">
+          <p>{busy ? "Fitting the pieces together. A big order takes a little while." : "Plan the cutting to see how many metres to buy, the cloth used per garment, and each marker to lay out."}</p>
+          {busy && <span className="cutplan-progress" role="progressbar" aria-label="Planning the cutting" />}
+        </div>
+      )}
       {result && (
-        <div className="cutplan-result">
+        <div className={`cutplan-result${busy ? " is-stale" : ""}`}>
           {result.plans.map((plan) => (
-            <div key={plan.fabric} className="cutplan-fabric">
-              <div className="pm-slot-title">
+            <div key={plan.fabric} className="cutplan-fabric card">
+              <h3 className="ps-heading">
                 {fabricName(plan.fabric)} ·{" "}
                 {plan.fabricWidthCm ? `${plan.fabricWidthCm} cm ${plan.tubular ? "tube (laid flat)" : "wide"}` : `best ${plan.tubular ? "tube" : "width"} for each lay`} ·{" "}
-                {plan.garments} garments
-              </div>
+                {plan.garments} garment{plan.garments === 1 ? "" : "s"}
+              </h3>
               <div className="cutplan-stats">
                 <div className="cutplan-stat cutplan-stat-main">
                   <b>{metres(plan.buyMeters)}</b>
@@ -310,7 +309,7 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
                 <p key={w} className="error">{w}</p>
               ))}
 
-              <table className="cutplan-table">
+              <div className="table-scroll"><table className="cutplan-table">
                 <thead>
                   <tr>
                     <th>Marker</th>
@@ -352,14 +351,14 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
                     ];
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           ))}
 
           {result.widths?.length > 0 && (
-            <div className="cutplan-fabric">
-              <div className="pm-slot-title">Main fabric on other widths</div>
-              <table className="cutplan-table">
+            <div className="cutplan-fabric card">
+              <h3 className="ps-heading">Main fabric on other widths</h3>
+              <div className="table-scroll"><table className="cutplan-table">
                 <thead>
                   <tr>
                     <th>Width</th>
@@ -382,7 +381,7 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
               <p className="note">
                 {result.plans[0]?.tubular
                   ? "Knit is sold by the kilo, so the width needing the fewest kilos is the cheapest. A tube that just fits two body panels side by side wastes far less than one a centimetre too narrow."
@@ -391,6 +390,20 @@ export default function CuttingPlan({ orderId, version, actualFabric, onSaveActu
             </div>
           )}
         </div>
+      )}
+      </div>
+
+      {onSaveActual && (
+        <ActualCut
+          actual={actualFabric}
+          onSave={onSaveActual}
+          plan={result?.plans.find((p) => p.fabric === "main")}
+          reservePercent={Number(String(form.reservePercent).replace(",", ".")) || 0}
+          onPlanAtWidth={(w) => {
+            setForm((f) => ({ ...f, fabricWidth: String(w) }));
+            setResult(null);
+          }}
+        />
       )}
     </section>
   );

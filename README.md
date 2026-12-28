@@ -63,6 +63,13 @@ Go backend + React (Vite) frontend, talking over a small JSON API.
   of the garment to jump to its tiles ("Change the collar"). Design changes
   can be undone and redone (⌘Z / ⇧⌘Z, Ctrl+Z / Ctrl+Y, or the arrows in the
   toolbar).
+- **One bar for the order.** The customer, status, **Details** (contact, notes,
+  fabric) and **Save** stay pinned above the four steps, which are ticked as
+  they're done and turn gold when something needs a look. While you browse
+  parts the drawing stays in view; on a phone the parts are picked by tab under
+  it.
+- **Light and dark.** The moon in the top bar switches; each device remembers
+  its own.
 - **Unsaved changes.** The order page marks edits that aren't saved yet, and
   asks before you leave with them: through the tabs, "All orders", the back
   button or closing the tab. It also keeps a copy of them in the browser, so
@@ -141,6 +148,8 @@ pattern-app/
       App.jsx, api.js
       components/
         OrdersView, OrderDetailView   the order list and one order
+        NewOrderPanel, Panel          the new-order dialog; dialogs and drawers
+        TopNav, Icon, GarmentIcons    top bar, line icons, garment pictures
         PatternMaker                  tiles, extras drawer, views, photo panel
         GarmentFlatPreview            the 2D drawing and its click-to-add popover
         PartThumbs, MotifDefs         tile pictures and motif pattern fills
@@ -151,6 +160,9 @@ pattern-app/
         garmentFlat.js                turns drafted pieces into the 2D drawing
         torsoGeometry, collarGeometry, sleeveWrap, merchFlat, ...
         photoMatch.js, photoColors.js photo reading -> maker choices, colours
+        theme.js                      light or dark, remembered on the device
+      index.css                       every style; colours are named at the top,
+                                      once for light and once for dark
   docker/
     backup/           the weekly backup job (backup.sh, entrypoint.sh)
     restore.sh        put a backup back

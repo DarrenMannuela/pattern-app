@@ -8,9 +8,8 @@ export default function LayoutCanvas({ result }) {
     return (
       <div className="canvas-wrap">
         <p className="empty">
-          Add pattern pieces on the left, then generate a layout. The
-          fabric roll will render here with each piece's actual cut
-          outline placed for minimum waste.
+          The fabric appears here once you generate a layout, with every
+          piece's real cut outline placed to waste as little as possible.
         </p>
       </div>
     );
@@ -38,8 +37,8 @@ export default function LayoutCanvas({ result }) {
           wider fabric or a smaller piece.
         </p>
       )}
-      <svg width={w} height={h} className="layout-svg">
-        <rect x={0} y={0} width={w} height={h} fill="#D8CBA8" />
+      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="layout-svg">
+        <rect x={0} y={0} width={w} height={h} fill="#efe6cd" />
 
         {topTicks.map((x) => (
           <g key={`tx-${x}`}>
@@ -55,7 +54,7 @@ export default function LayoutCanvas({ result }) {
                 x={MARGIN + x * scale - 6}
                 y={MARGIN - 10}
                 fontSize="10"
-                fontFamily="IBM Plex Mono, monospace"
+                fontFamily="Sora, sans-serif"
                 fill="#8A7B54"
               >
                 {x}
@@ -85,12 +84,12 @@ export default function LayoutCanvas({ result }) {
               <path
                 d={p.pathData}
                 fill={p.color + "CC"}
-                stroke="#23272A"
+                stroke="#131a32"
                 strokeWidth={0.35 / scale}
               />
               {p.grainLocked && p.origHeight > 24 && (
                 <g
-                  stroke="#23272A"
+                  stroke="#131a32"
                   strokeWidth={0.3 / scale}
                   fill="none"
                 >
@@ -123,10 +122,10 @@ export default function LayoutCanvas({ result }) {
                 transform={l.rotate ? `rotate(${l.rotate} ${l.x} ${l.y})` : undefined}
                 fontSize={l.size}
                 fontWeight="600"
-                fontFamily="Space Grotesk, sans-serif"
+                fontFamily="Sora, sans-serif"
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fill="#23272A"
+                fill="#131a32"
                 stroke={p.color}
                 strokeWidth={l.size * 0.28}
                 paintOrder="stroke"

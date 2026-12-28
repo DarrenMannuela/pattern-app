@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon.jsx";
 import { flushSync } from "react-dom";
 import { api } from "../api.js";
 import { prepareArtwork, printSize } from "../lib/artworkImage.js";
@@ -584,6 +585,7 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
   // Which band the Motif pattern tiles set: "all", or one band's own pattern.
   const [patternTarget, setPatternTarget] = useState("all");
   const [partsOpen, setPartsOpen] = useState(true);
+  const [openGroup, setOpenGroup] = useState(null); // the part group on show, on a phone
   const [photo, setPhoto] = useState(referencePhoto ? { url: referencePhoto } : null); // the reference photo: { url }, kept with the order
   // The photo panel folded away (the photo stays with the order). On a phone
   // it starts folded: there it fills the screen above the design.
@@ -621,6 +623,16 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
 
   const hasSleeveViews = !isBottoms(garmentType) && !isSkirt(garmentType) && !isMerch(garmentType);
   const slots = slotsFor(garmentType, value);
+  // The parts in groups. A computer lists them all beside the drawing, which
+  // stays in view; a phone shows one group at a time under it, picked by tab.
+  const isShirt = !isBottoms(garmentType) && !isSkirt(garmentType) && !isMerch(garmentType);
+  const groups = [
+    ...(isShirt ? [{ key: "sizing", label: "Fit" }] : []),
+    ...slots.map((sl) => ({ key: sl.key, label: sl.label })),
+    ...(isMerch(garmentType) ? [{ key: "customSize", label: "Size in cm" }] : []),
+  ];
+  const shownGroup = groups.some((g) => g.key === openGroup) ? openGroup : groups[0]?.key;
+  const groupClass = (key) => `pm-group${key === shownGroup ? " is-open" : ""}`;
   const size = isMerch(garmentType) ? sizes?.[0] || { label: "One size", quantity: 1, measurements: {} } : sizes?.[0];
   const keyFor = (v) => (size ? draftKey(orderId, previewPayload(garmentType, v, size, draftedExtras(accessories))) : null);
   const key = keyFor(value);
@@ -880,6 +892,7 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
     const slot = slotForSegment(segment);
     if (!slot) return;
     setPartsOpen(true);
+    setOpenGroup(slot.key);
     setFlashSlot(slot.key);
     // After the part list is shown again (when it was hidden).
     setTimeout(() => document.getElementById(`pm-slot-${slot.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 30);
@@ -897,8 +910,25 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
   return (
     <div className={`pattern-maker${partsOpen ? "" : " pattern-maker-wide"}`}>
       {partsOpen && <div className="pm-palette">
-        {!isBottoms(garmentType) && !isSkirt(garmentType) && !isMerch(garmentType) && (
-          <>
+        <div className="pm-group-tabs" role="tablist" aria-label="Parts">
+          {groups.map((g) => (
+            <button
+              type="button"
+              key={g.key}
+              role="tab"
+              aria-selected={g.key === shownGroup}
+              className={`pm-ref-chip${g.key === shownGroup ? " pm-ref-chip-on" : ""}`}
+              onClick={(e) => {
+                setOpenGroup(g.key);
+                e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {isShirt && (
+          <div className={groupClass("sizing")}>
             {hasBlocks(garmentType) && (
               <div className="pm-slot">
                 <div className="pm-slot-title">Block</div>
@@ -923,25 +953,22 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
             {value.block === "konveksi" && hasBlocks(garmentType) && (
               <KonveksiChart value={value.konveksi} chart={shown?.draft?.konveksiChart} onChange={(konveksi) => onChange({ konveksi })} sizeLabel={size?.label} />
             )}
-          </>
-        )}
-        {!isBottoms(garmentType) && !isSkirt(garmentType) && !isMerch(garmentType) && garmentType !== "polo_shirt" && value.sleeveStyle !== "half" && (
-          <div className="pm-slot">
-            <div className="pm-slot-title">Sleeve opening</div>
-            <div className="pm-fit-chips" role="radiogroup" aria-label="Sleeve opening">
-              {SLEEVE_OPENINGS.map((o) => {
-                const on = (value.sleevePlacket || "") === o.value;
-                return (
-                  <button type="button" key={o.value || "tower"} role="radio" aria-checked={on} className={`pm-ref-chip${on ? " pm-ref-chip-on" : ""}`} onClick={() => choose({ sleevePlacket: o.value })} title={o.hint}>
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
+            {value.gender === "female" && (
+              <div className="pm-slot">
+                <div className="pm-slot-title">Bust dart</div>
+                <div className="pm-fit-chips" role="radiogroup" aria-label="Bust dart">
+                  {dartPositions.map((d) => (
+                    <button type="button" key={d.key} role="radio" aria-checked={value.dartPosition === d.key} className={`pm-ref-chip${value.dartPosition === d.key ? " pm-ref-chip-on" : ""}`} onClick={() => choose({ dartPosition: d.key })}>
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
         {slots.map((slot) => (
-          <div key={slot.key} id={`pm-slot-${slot.key}`} className={`pm-slot${flashSlot === slot.key ? " pm-slot-flash" : ""}`}>
+          <div key={slot.key} id={`pm-slot-${slot.key}`} className={`pm-slot ${groupClass(slot.key)}${flashSlot === slot.key ? " pm-slot-flash" : ""}`}>
             <div className="pm-slot-title">{slot.label}</div>
             <div className="pm-parts">
               {slot.key === "pattern" && value.motifs.length > 1 && (
@@ -990,33 +1017,31 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
                 );
               })}
             </div>
+            {slot.key === "sleeve" && isShirt && garmentType !== "polo_shirt" && value.sleeveStyle !== "half" && (
+              <div className="pm-slot pm-slot-sub">
+                <div className="pm-slot-title">Sleeve opening</div>
+                <div className="pm-fit-chips" role="radiogroup" aria-label="Sleeve opening">
+                  {SLEEVE_OPENINGS.map((o) => {
+                    const on = (value.sleevePlacket || "") === o.value;
+                    return (
+                      <button type="button" key={o.value || "tower"} role="radio" aria-checked={on} className={`pm-ref-chip${on ? " pm-ref-chip-on" : ""}`} onClick={() => choose({ sleevePlacket: o.value })} title={o.hint}>
+                        {o.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ))}
         {isMerch(garmentType) && (
-          <div className="pm-slot">
+          <div className={`pm-slot ${groupClass("customSize")}`}>
             <div className="pm-slot-title">Custom size (cm, 0 = automatic)</div>
             <div className="pm-extra-row">
               <label>{value.merch.item === "bucket_hat" || value.merch.item === "headband" ? "Head circ." : "Width"}</label>
               <input type="number" min="0" step="1" value={value.merch.width || 0} onChange={(e) => onChange({ merch: { width: Number(e.target.value) } })} className="pm-num" />
               <label>Height</label>
               <input type="number" min="0" step="1" value={value.merch.height || 0} onChange={(e) => onChange({ merch: { height: Number(e.target.value) } })} className="pm-num" />
-            </div>
-          </div>
-        )}
-        {!isBottoms(garmentType) && !isSkirt(garmentType) && !isMerch(garmentType) && value.gender === "female" && (
-          <div className="pm-slot">
-            <div className="pm-slot-title">Bust dart</div>
-            <div className="pm-parts">
-              {dartPositions.map((d) => (
-                <button
-                  type="button"
-                  key={d.key}
-                  className={`pm-part${value.dartPosition === d.key ? " pm-part-active" : ""}`}
-                  onClick={() => choose({ dartPosition: d.key })}
-                >
-                  <span className="pm-part-label">{d.label}</span>
-                </button>
-              ))}
             </div>
           </div>
         )}
@@ -1033,7 +1058,7 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
       >
         <div className="pm-toolbar">
           <button type="button" className="pm-tool" onClick={() => setPartsOpen((o) => !o)} title={partsOpen ? "Hide the parts list for a bigger drawing" : "Show the parts list"}>
-            {partsOpen ? "◂ Parts" : "▸ Parts"}
+            {partsOpen ? "Hide parts" : "Show parts"}
           </button>
           <div className="pm-seg" role="group" aria-label="View">
             {[["both", "Both"], ["front", "Front"], ["back", "Back"], ...(hasSleeveViews ? [["sleeves", "Sleeves"], ["all", "All"]] : [])].map(([v, label]) => (
@@ -1045,10 +1070,10 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
           {history && (
             <div className="pm-seg" role="group" aria-label="Undo and redo">
               <button type="button" className="pm-tool pm-icon" onClick={history.undo} disabled={!history.canUndo} aria-label="Undo" title={`Undo (${MOD_KEY}Z)`}>
-                ↶
+                <Icon name="undo" size={17} />
               </button>
               <button type="button" className="pm-tool pm-icon" onClick={history.redo} disabled={!history.canRedo} aria-label="Redo" title={`Redo (${MOD_KEY}⇧Z)`}>
-                ↷
+                <Icon name="redo" size={17} />
               </button>
             </div>
           )}
@@ -1124,7 +1149,7 @@ export default function PatternMaker({ orderId, garmentType, sizes, value, onCha
             )}
             {drawerOpen && (
               <div className="pm-drawer">
-                <div className="sheet-head phone-only">
+                <div className="drawer-head phone-only">
                   <b>Extras</b>
                   <button type="button" className="btn-add btn-inline" onClick={() => setDrawerOpen(false)}>
                     Done

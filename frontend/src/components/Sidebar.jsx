@@ -1,6 +1,7 @@
 import { useState } from "react";
+import Icon from "./Icon.jsx";
 
-const DEFAULT_COLOR = "#3B7A82";
+const DEFAULT_COLOR = "#3e4f8f";
 
 export default function Sidebar({
   fabricWidth,
@@ -30,7 +31,7 @@ export default function Sidebar({
       width: Number(width),
       height: Number(height),
       qty: Number(qty),
-      color: color.trim() || DEFAULT_COLOR,
+      color,
       grainLocked,
       ...(fabric === "contrast" ? { fabric } : {}),
     });
@@ -39,156 +40,99 @@ export default function Sidebar({
 
   return (
     <aside className="sidebar">
-      <h1>Marker Layout</h1>
-      <p className="sub">
-        Add your pattern pieces and fabric width, then generate the most
-        efficient cutting layout.
-      </p>
+      <h1>Cutting layout</h1>
+      <p className="sub">Fits the pieces you list on one length of fabric. For a whole order, use the cutting plan in the order itself.</p>
 
-      <div className="field">
-        <label>Fabric width (cm)</label>
-        <input
-          type="number"
-          min="20"
-          value={fabricWidth}
-          onChange={(e) => setFabricWidth(Number(e.target.value))}
-        />
-      </div>
-      <div className="field">
-        <label>Spacing margin around each piece (cm) — cut outlines already include seam allowance</label>
-        <input
-          type="number"
-          min="0"
-          step="0.25"
-          value={seamAllowance}
-          onChange={(e) => setSeamAllowance(Number(e.target.value))}
-        />
-      </div>
-
-      <div className="divider" />
-
-      <div className="field">
-        <label>Piece name</label>
-        <input
-          type="text"
-          placeholder="e.g. Bodice front"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
       <div className="row2">
         <div className="field">
-          <label>Width (cm)</label>
-          <input
-            type="number"
-            min="1"
-            value={width}
-            onChange={(e) => setWidth(e.target.value)}
-          />
+          <label htmlFor="ly-width">Fabric width (cm)</label>
+          <input id="ly-width" type="number" min="20" value={fabricWidth} onChange={(e) => setFabricWidth(Number(e.target.value))} />
         </div>
-        <div className="field">
-          <label>Height (cm)</label>
-          <input
-            type="number"
-            min="1"
-            value={height}
-            onChange={(e) => setHeight(e.target.value)}
-          />
+        <div className="field" title="Room left around each piece. The cut outlines already include seam allowance.">
+          <label htmlFor="ly-gap">Gap between (cm)</label>
+          <input id="ly-gap" type="number" min="0" step="0.25" value={seamAllowance} onChange={(e) => setSeamAllowance(Number(e.target.value))} />
         </div>
       </div>
-      <div className="row2">
-        <div className="field">
-          <label>Quantity</label>
-          <input
-            type="number"
-            min="1"
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label>Color</label>
-          <input
-            type="text"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-          />
-        </div>
+
+      <div className="sidebar-list-head">
+        <h2>Pieces <span className="orders-chip-count">{pieces.length}</span></h2>
+        {pieces.length > 1 && onClearPieces && (
+          <button
+            type="button"
+            className="link-btn link-btn-danger"
+            onClick={() => {
+              if (confirm(`Remove all ${pieces.length} pieces from the layout? Orders aren't affected.`)) onClearPieces();
+            }}
+          >
+            Clear all
+          </button>
+        )}
       </div>
-      <div className="field">
-        <label>Fabric — a different fabric is nested and counted separately</label>
-        <select className="select" value={fabric} onChange={(e) => setFabric(e.target.value)}>
-          <option value="main">Main fabric</option>
-          <option value="contrast">Contrast fabric</option>
-        </select>
-      </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={grainLocked}
-          onChange={(e) => setGrainLocked(e.target.checked)}
-        />
-        Grain-locked (piece must run along fabric length — only flips 180°,
-        no 90° turn)
-      </label>
-
-      <button className="btn-add" onClick={handleAdd}>
-        + Add piece
-      </button>
-
-      <div className="divider" />
-
-      {pieces.length > 1 && onClearPieces && (
-        <button
-          type="button"
-          className="link-btn link-btn-danger"
-          onClick={() => {
-            if (confirm(`Remove all ${pieces.length} pieces from the layout? Orders aren't affected.`)) onClearPieces();
-          }}
-        >
-          Clear all pieces
-        </button>
-      )}
-
       <ul className="piece-list">
         {pieces.map((p) => (
           <li className="piece" key={p.id}>
+            <span className="swatch" style={{ background: p.color }} />
             <div className="info">
-              <span className="swatch" style={{ background: p.color }} />
               <span className="name">{p.name}</span>
-              {p.fabric === "contrast" && <span className="fabric-badge">contrast</span>}
               <span className="dims">
-                {p.width}×{p.height} ×{p.qty}
+                {p.width} × {p.height} cm, {p.qty} pcs
+                {p.fabric === "contrast" && <span className="fabric-badge">contrast</span>}
               </span>
             </div>
-            <button className="rm" onClick={() => onRemovePiece(p.id)}>
-              ×
+            <button type="button" className="icon-btn" onClick={() => onRemovePiece(p.id)} aria-label={`Remove ${p.name}`} title="Remove">
+              <Icon name="close" size={15} />
             </button>
           </li>
         ))}
-        {pieces.length === 0 && (
-          <li className="piece-empty">No pieces yet — add one above.</li>
-        )}
+        {pieces.length === 0 && <li className="piece-empty">No pieces yet. Send an order's pieces from its Cutting step, or add one here.</li>}
       </ul>
 
-      <button
-        className="btn-generate"
-        onClick={onGenerate}
-        disabled={pieces.length === 0 || generating}
-      >
-        {generating ? "Generating…" : "Generate layout"}
-      </button>
+      <details className="add-piece">
+        <summary><Icon name="plus" size={16} /> Add a piece</summary>
+        <div className="field">
+          <label htmlFor="ly-name">Name</label>
+          <input id="ly-name" type="text" placeholder="e.g. Bodice front" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="row2">
+          <div className="field">
+            <label htmlFor="ly-w">Width (cm)</label>
+            <input id="ly-w" type="number" min="1" value={width} onChange={(e) => setWidth(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ly-h">Height (cm)</label>
+            <input id="ly-h" type="number" min="1" value={height} onChange={(e) => setHeight(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ly-q">Quantity</label>
+            <input id="ly-q" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
+          </div>
+        </div>
+        <div className="row2">
+          <div className="field">
+            <label htmlFor="ly-fabric">Fabric</label>
+            <select id="ly-fabric" className="select" value={fabric} onChange={(e) => setFabric(e.target.value)} title="A different fabric is laid out and counted separately">
+              <option value="main">Main fabric</option>
+              <option value="contrast">Contrast fabric</option>
+            </select>
+          </div>
+          <div className="field field-color">
+            <label htmlFor="ly-color">Colour</label>
+            <input id="ly-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+          </div>
+        </div>
+        <label className="check" title="It can be turned end for end, but not sideways.">
+          <input type="checkbox" checked={grainLocked} onChange={(e) => setGrainLocked(e.target.checked)} />
+          Keep along the grain
+        </label>
+        <button type="button" className="btn-add btn-ghost" onClick={handleAdd}>Add to the layout</button>
+      </details>
 
-      {error && <p className="error">{error}</p>}
-
-      <p className="note">
-        This nester packs each piece's real cut outline (not just its
-        box) using a grid-based collision check, and tries 90°/180°
-        rotations to fit. It's not a true no-fit-polygon nester like
-        SVGnest, so there's some avoidable gap between curved pieces —
-        but it's genuinely reading each piece's shape, not just a
-        width and height.
-      </p>
+      <div className="sidebar-foot">
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="button" className="btn-generate" onClick={onGenerate} disabled={pieces.length === 0 || generating}>
+          {generating ? "Fitting the pieces…" : "Generate layout"}
+        </button>
+      </div>
     </aside>
   );
 }

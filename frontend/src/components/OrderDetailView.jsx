@@ -19,10 +19,12 @@ import { fabricLabel, fabricSlug } from "../lib/fabricCatalog.js";
 import { measurementFieldsFor } from "../lib/measurementFields.js";
 import { fabricKey } from "../lib/fabricKeys.js";
 import { GARMENT_LABELS } from "../lib/garmentTypes.js";
+import { STATUS_LABELS } from "../lib/orderStatus.js";
+import { GarmentTile } from "./GarmentIcons.jsx";
+import Icon from "./Icon.jsx";
+import Panel from "./Panel.jsx";
 import { setLeaveWarning } from "../lib/leaveGuard.js";
 import { clearLocalDraft, makeDraft, readLocalDraft, saveLocalDraft } from "../lib/localDraft.js";
-
-const STATUS_OPTIONS = ["consultation", "mockup", "revision", "approved"];
 
 const DEFAULT_MERCH = { item: "tote_bag", size: "medium", width: 0, height: 0, shape: "", strap: "", pocket: "none", bottom: "flat", brim: "short", closure: "zip" };
 
@@ -53,19 +55,19 @@ function PiecePreview({ piece, pxPerCm = PX_PER_CM }) {
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="draft-svg">
         <g transform={`translate(${MARGIN},${MARGIN}) scale(${pxPerCm})`}>
           {piece.cutPathData && (
-            <path d={piece.cutPathData} fill="none" stroke="#8A7B54" strokeWidth={0.25} strokeDasharray="1.2,0.8" />
+            <path d={piece.cutPathData} fill="none" className="piece-cut" strokeWidth={0.25} strokeDasharray="1.2,0.8" />
           )}
           <g transform={`translate(${off.x},${off.y})`}>
-            <path d={piece.pathData} fill="#3B7A82CC" stroke="#23272A" strokeWidth={0.4} />
+            <path d={piece.pathData} className="piece-shape" strokeWidth={0.4} />
             {(piece.notches || []).flatMap((n) => n.lines || []).map((l, i) => {
               const [[x1, y1], [x2, y2]] = notchMark(l, 0.8);
-              return <line key={`n${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#d8cba8" strokeWidth={0.3} strokeLinecap="round" />;
+              return <line key={`n${i}`} x1={x1} y1={y1} x2={x2} y2={y2} className="piece-line" strokeWidth={0.4} strokeLinecap="round" />;
             })}
             {piece.foldEdge === "left" && (
-              <line x1={0} y1={-1} x2={0} y2={piece.height + 1} stroke="#8A7B54" strokeWidth={0.3} strokeDasharray="1.2,1" />
+              <line x1={0} y1={-1} x2={0} y2={piece.height + 1} className="piece-cut" strokeWidth={0.3} strokeDasharray="1.2,1" />
             )}
             {g && (
-              <g stroke="#23272A" strokeWidth={0.3} fill="#23272A">
+              <g className="piece-grain" strokeWidth={0.3}>
                 <line x1={g[0]} y1={g[1]} x2={g[2]} y2={g[3]} />
                 {[[g[0], g[1], g[2], g[3]], [g[2], g[3], g[0], g[1]]].map(([x, y, tx, ty], i) => {
                   const a = Math.atan2(ty - y, tx - x);
@@ -199,7 +201,7 @@ export default function OrderDetailView({ orderId, onBack }) {
   // Unsaved changes kept in this browser from last time (a crash, a power
   // cut), offered back until restored or discarded.
   const [recovery, setRecovery] = useState(null);
-  const [detailsOpen, setDetailsOpen] = useState(false); // the order's details, on a phone
+  const [detailsOpen, setDetailsOpen] = useState(false); // the drawer with the customer, status, notes and fabric
   const [historyReady, setHistoryReady] = useState(false);
   const [settledKey, setSettledKey] = useState(null); // the design as it last settled
   const [past, setPast] = useState([]); // earlier settled designs, oldest first
@@ -772,22 +774,24 @@ export default function OrderDetailView({ orderId, onBack }) {
 
   if (!order) {
     return (
-      <div className="tab-body">
-        <main>
-          {error ? (
-            <div className="empty load-failed" role="alert">
-              <p>Couldn't open this order.</p>
-              <p className="load-failed-detail">{error}</p>
-              <div className="load-failed-actions">
-                <button className="btn-add btn-inline" onClick={loadOrder}>Try again</button>
-                <button className="btn-add btn-inline btn-ghost" onClick={onBack}>Back to orders</button>
-              </div>
+      <main className="page">
+        {error ? (
+          <div className="card empty load-failed" role="alert">
+            <p>Couldn't open this order.</p>
+            <p className="load-failed-detail">{error}</p>
+            <div className="load-failed-actions">
+              <button className="btn-add btn-inline" onClick={loadOrder}>Try again</button>
+              <button className="btn-add btn-inline btn-ghost" onClick={onBack}>Back to orders</button>
             </div>
-          ) : (
-            <p className="empty">Loading order…</p>
-          )}
-        </main>
-      </div>
+          </div>
+        ) : (
+          <div className="order-loading" role="status">
+            <span className="visually-hidden">Loading order…</span>
+            <span className="skeleton skeleton-bar" />
+            <span className="skeleton skeleton-stage" />
+          </div>
+        )}
+      </main>
     );
   }
 
@@ -822,6 +826,17 @@ export default function OrderDetailView({ orderId, onBack }) {
     if (key === "cutting") return order.actualFabric?.meters ? `${order.actualFabric.meters} m used` : activeMockup ? "plan the fabric" : "—";
     return "";
   }
+  // A step is ticked once there's nothing left to do in it, and marked when
+  // something in it needs a look.
+  function stepState(key) {
+    if (key === "sizes") return order.sizes?.length && order.sizes.every((sz) => sz.label && Number(sz.quantity) > 0) ? "done" : "";
+    if (key === "design") return unsaved.design ? "attention" : activeMockup ? "done" : "";
+    if (key === "pattern") {
+      const checks = Object.values(activeMockup?.summaries || {}).flatMap((sm) => sm.checks || []);
+      return checks.some((c) => !c.ok) ? "attention" : checks.length ? "done" : "";
+    }
+    return order.actualFabric?.meters || order.actualFabric?.kg ? "done" : "";
+  }
   const isBottomType = order.garmentType === "pants" || order.garmentType === "shorts";
   const isMerchType = order.garmentType === "other";
   const isSkirtType = order.garmentType === "skirt";
@@ -838,26 +853,103 @@ export default function OrderDetailView({ orderId, onBack }) {
   // gender selector doesn't repaint the preview until you regenerate.
   const effectiveGender = activeMockup?.mockup.options?.gender;
 
-  return (
-    <div className="tab-body">
-      <aside className="sidebar">
-        <button className="link-btn" style={{ marginBottom: 14 }} onClick={onBack}>
-          ← All orders
-        </button>
-        <h1>{order.customerName || "Untitled order"}</h1>
-        <p className="sub">
-          Order #{order.id} · created {new Date(order.createdAt).toLocaleDateString("id-ID")}
-        </p>
-        {/* On a phone the order's details fold away, so the steps come first. */}
-        <button type="button" className="phone-only phone-fold-toggle" onClick={() => setDetailsOpen((o) => !o)} aria-expanded={detailsOpen}>
-          Order details: {order.status}
-          {order.fabric?.name ? ` · ${order.fabric.name}` : ""} <span aria-hidden="true">{detailsOpen ? "▴" : "▾"}</span>
-        </button>
-        <div className={`phone-fold${detailsOpen ? " is-open" : ""}`}>
+  const prefillButtons = isShirtType && (
+    <>
+      <button type="button" className={`btn-add btn-inline${order.sizes?.length ? " btn-ghost" : ""}`} onClick={prefillStandardChart}>
+        {order.sizes?.length ? "Add adult chart" : "Use the adult chart"}
+      </button>
+      <button type="button" className="btn-add btn-inline btn-ghost" onClick={prefillChildChart} title="Elementary-school age run (6-12), dartless child block">
+        {order.sizes?.length ? "Add children's chart" : "Use the children's chart"}
+      </button>
+    </>
+  );
 
+  return (
+    <div className="order-page">
+      <header className="order-bar">
+        <div className="order-bar-top">
+          <button type="button" className="icon-btn" onClick={onBack} aria-label="All orders" title="All orders">
+            <Icon name="back" size={20} />
+          </button>
+          <GarmentTile type={order.garmentType} colors={colorHint} size={44} />
+          <div className="order-bar-name">
+            <h1 title={order.customerName}>{order.customerName || "Untitled order"}</h1>
+            <p>
+              {GARMENT_LABELS[order.garmentType] || order.garmentType} · #{order.id}
+              <span className="phone-hide"> · {order.fabric?.name || "no fabric chosen"}</span>
+            </p>
+          </div>
+          <select
+            className="order-status order-status-select"
+            data-status={order.status}
+            value={order.status}
+            onChange={(e) => updateField("status", e.target.value)}
+            aria-label="Order status"
+          >
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <button type="button" className="btn-add btn-inline btn-ghost" onClick={() => setDetailsOpen(true)} aria-label="Order details">
+            <Icon name="details" size={16} /> <span className="phone-hide">Details</span>
+          </button>
+          <button type="button" className={`btn-add btn-inline order-save${unsaved.order ? "" : " is-saved"}`} onClick={handleSave} disabled={saving || !unsaved.order} title={unsaved.order ? "Save the order's sizes, details and colours" : "Nothing to save"}>
+            {saving ? (
+              "Saving…"
+            ) : unsaved.order ? (
+              <span>Save<span className="phone-hide"> changes</span></span>
+            ) : (
+              <><Icon name="check" size={16} /> Saved</>
+            )}
+          </button>
+        </div>
+        <nav className="order-steps" aria-label="Order steps">
+          {STEPS.map((st, i) => {
+            const state = stepState(st.key);
+            return (
+              <button
+                type="button"
+                key={st.key}
+                className={`order-step${step === st.key ? " is-current" : ""}${state ? ` is-${state}` : ""}`}
+                aria-current={step === st.key ? "step" : undefined}
+                onClick={() => setStep(st.key)}
+              >
+                <span className="order-step-num">{state === "done" ? <Icon name="check" size={13} /> : i + 1}</span>
+                <span className="order-step-label">{st.label}</span>
+                <span className="order-step-status">{stepStatus(st.key)}</span>
+              </button>
+            );
+          })}
+        </nav>
+        {error && (
+          <div className="order-bar-error" role="alert">
+            <p>{error}</p>
+            <button type="button" className="icon-btn" onClick={() => setError(null)} aria-label="Dismiss">
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+      </header>
+
+      {detailsOpen && (
+        <Panel
+          side
+          title="Order details"
+          onClose={() => setDetailsOpen(false)}
+          footer={
+            <>
+              <span className="panel-foot-note">{unsaved.order ? "Unsaved changes" : `Created ${new Date(order.createdAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}`}</span>
+              <button type="button" className="btn-add btn-inline btn-ghost" onClick={() => setDetailsOpen(false)}>Close</button>
+              <button type="button" className="btn-add btn-inline" disabled={saving || !unsaved.order} onClick={async () => (await handleSave()) && setDetailsOpen(false)}>
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </>
+          }
+        >
         <div className="field">
-          <label>Customer / school name</label>
+          <label htmlFor="od-name">Customer or school</label>
           <input
+            id="od-name"
             type="text"
             value={order.customerName}
             maxLength={200}
@@ -865,8 +957,9 @@ export default function OrderDetailView({ orderId, onBack }) {
           />
         </div>
         <div className="field">
-          <label>Contact</label>
+          <label htmlFor="od-contact">Contact</label>
           <input
+            id="od-contact"
             type="text"
             value={order.contactInfo}
             maxLength={400}
@@ -874,7 +967,7 @@ export default function OrderDetailView({ orderId, onBack }) {
           />
         </div>
         <div className="field">
-          <label id="garment-type-label">Garment type</label>
+          <span className="field-label" id="garment-type-label">Garment</span>
           {typeOpen ? (
             <GarmentTypePicker
               value={order.garmentType}
@@ -893,20 +986,9 @@ export default function OrderDetailView({ orderId, onBack }) {
           )}
         </div>
         <div className="field">
-          <label>Status</label>
-          <select
-            className="select"
-            value={order.status}
-            onChange={(e) => updateField("status", e.target.value)}
-          >
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label>Design notes</label>
+          <label htmlFor="od-notes">Design notes</label>
           <textarea
+            id="od-notes"
             rows={4}
             value={order.designNotes}
             maxLength={20000}
@@ -914,10 +996,8 @@ export default function OrderDetailView({ orderId, onBack }) {
           />
         </div>
 
-        <div className="divider" />
-
-        <div className="field" id="fabric-picker">
-          <label id="fabric-label">Fabric</label>
+        <div className="field">
+          <span className="field-label" id="fabric-label">Fabric</span>
           <div className="type-current" aria-labelledby="fabric-label">
             <span className={order.fabric?.name ? "" : "type-current-empty"}>{order.fabric?.name || "Not chosen yet"}</span>
             <button type="button" className="link-btn" onClick={() => setFabricOpen((o) => !o)} aria-expanded={fabricOpen}>
@@ -968,24 +1048,17 @@ export default function OrderDetailView({ orderId, onBack }) {
           </div>
         )}
         <div className="field">
-          <label>Fabric notes</label>
+          <label htmlFor="od-fabric-notes">Fabric notes</label>
           <textarea
+            id="od-fabric-notes"
             rows={2}
             value={order.fabric?.notes || ""}
             maxLength={20000}
             onChange={(e) => updateFabric("notes", e.target.value)}
           />
         </div>
-
-        </div>
-
-        <button className={`btn-generate${unsaved.order ? " has-changes" : ""}`} onClick={handleSave} disabled={saving}>
-          {saving ? "Saving…" : unsaved.order ? "Save changes" : "Save order"}
-        </button>
-        {unsaved.order && !saving && <p className="unsaved-line">Unsaved changes</p>}
-
-        {error && <p className="error">{error}</p>}
-      </aside>
+        </Panel>
+      )}
 
       <main className="order-main">
         {recovery && (
@@ -1018,58 +1091,27 @@ export default function OrderDetailView({ orderId, onBack }) {
             </button>
           </div>
         )}
-        <nav className="order-steps" aria-label="Order steps">
-          {STEPS.map((st, i) => (
-            <button
-              type="button"
-              key={st.key}
-              className={`order-step${step === st.key ? " is-current" : ""}`}
-              aria-current={step === st.key ? "step" : undefined}
-              onClick={() => setStep(st.key)}
-            >
-              <span className="order-step-num">{i + 1}</span>
-              <span className="order-step-text">
-                <span className="order-step-label">{st.label}</span>
-                <span className="order-step-status">{stepStatus(st.key)}</span>
-              </span>
-            </button>
-          ))}
-        </nav>
-
         {step === "sizes" && (
-        <section>
+        <section className="card">
           <div className="section-head">
             <h2>Size chart</h2>
-            <div className="section-head-actions">
-              {isShirtType && (
-                <button className="btn-add btn-inline btn-ghost" onClick={prefillStandardChart}>
-                  Prefill: adult chart
-                </button>
-              )}
-              {isShirtType && (
-                <button className="btn-add btn-inline btn-ghost" onClick={prefillChildChart} title="Elementary-school age run (6-12), dartless child block">
-                  Prefill: children's chart
-                </button>
-              )}
-              <button className="btn-add btn-inline" onClick={addSizeRow}>
-                + Add size
-              </button>
-            </div>
+            {order.sizes?.length > 0 && <div className="section-head-actions">{prefillButtons}<button type="button" className="btn-add btn-inline" onClick={addSizeRow}><Icon name="plus" size={16} /> Add size</button></div>}
           </div>
 
-          {(!order.sizes || order.sizes.length === 0) && (isMerchType || isCustomType) && (
-            <p className="empty" style={{ padding: "20px 0" }}>
-              No size rows — that's fine here: one set of pieces is drafted
-              for the whole order. Add a row per size or colour only if you
-              want a separate quantity for each.
-            </p>
-          )}
-          {(!order.sizes || order.sizes.length === 0) && !isMerchType && !isCustomType && (
-            <p className="empty" style={{ padding: "20px 0" }}>
-              No sizes yet — this customer's own sizing goes here, so add
-              a row (or prefill from the standard chart as a starting
-              point) and adjust it to match.
-            </p>
+          {!order.sizes?.length && (
+            <div className="step-empty">
+              <p>
+                {isMerchType || isCustomType
+                  ? "No sizes needed here: one set of pieces is drafted for the whole order. Add a row per size or colour only if you want a separate quantity for each."
+                  : isShirtType
+                    ? "Start from a standard chart and adjust it to this customer, or add their own sizes one by one."
+                    : "Add this customer's sizes, one column each."}
+              </p>
+              <div className="step-empty-actions">
+                {prefillButtons}
+                <button type="button" className={`btn-add btn-inline${isShirtType ? " btn-ghost" : ""}`} onClick={addSizeRow}><Icon name="plus" size={16} /> Add a size</button>
+              </div>
+            </div>
           )}
 
           <SizeChartTable
@@ -1084,6 +1126,12 @@ export default function OrderDetailView({ orderId, onBack }) {
 
         {step === "design" && (
           <section>
+          {order.designNotes?.trim() && (
+            <button type="button" className="order-note" onClick={() => setDetailsOpen(true)} title="Open the order's details to change the notes">
+              <b>Notes</b>
+              <span>{order.designNotes}</span>
+            </button>
+          )}
           {isCustomType && (
             <CustomDesigner
               design={order.design}
@@ -1119,10 +1167,11 @@ export default function OrderDetailView({ orderId, onBack }) {
           )}
           <div className="mockup-actions">
             <div className="field">
-              <label>Revision note</label>
+              <label className="visually-hidden" htmlFor="mockup-note">Note for this revision</label>
               <input
+                id="mockup-note"
                 type="text"
-                placeholder="e.g. v2 — lowered collar point per client feedback"
+                placeholder="Note for this revision, e.g. lower collar point"
                 value={mockupNote}
                 onChange={(e) => setMockupNote(e.target.value)}
               />
@@ -1136,7 +1185,7 @@ export default function OrderDetailView({ orderId, onBack }) {
               </span>
             )}
             <button
-              className="btn-generate btn-inline"
+              className={`btn-generate btn-inline${unsaved.design ? " has-changes" : ""}`}
               onClick={handleGenerate}
               disabled={generating || (!order.sizes?.length && !isMerchType && !isCustomType)}
             >
@@ -1160,7 +1209,7 @@ export default function OrderDetailView({ orderId, onBack }) {
         {step === "pattern" && activeMockup && (
           <section className="pattern-step">
             <div className="pattern-step-head">
-              <div className="field" style={{ margin: 0, minWidth: 240 }}>
+              <div className="field">
                 <label htmlFor="revision-pick">Revision</label>
                 <select id="revision-pick" className="select" value={activeMockup.mockup.version} onChange={(e) => viewRevision(Number(e.target.value))}>
                   {(order.mockups || [])
@@ -1175,8 +1224,8 @@ export default function OrderDetailView({ orderId, onBack }) {
                 </select>
               </div>
               {!isCustomType && (
-                <a className="btn-add btn-inline btn-ghost" href={`#sheet-${orderId}-v${activeMockup.mockup.version}`} target="_blank" rel="noreferrer">
-                  Pattern sheet ↗
+                <a className="btn-add btn-inline" href={`#sheet-${orderId}-v${activeMockup.mockup.version}`} target="_blank" rel="noreferrer">
+                  <Icon name="sheet" size={16} /> Open the pattern sheet
                 </a>
               )}
             </div>
@@ -1195,6 +1244,7 @@ export default function OrderDetailView({ orderId, onBack }) {
                 >
                   <GarmentFlatPreview
                     readOnly
+                    zoom={100}
                     pieces={activePieces}
                     accessories={accessories}
                     gender={effectiveGender}
@@ -1216,26 +1266,10 @@ export default function OrderDetailView({ orderId, onBack }) {
                   />
                 </ErrorBoundary>
               )}
-              </div>
-              {activeMockup.summaries && (
-                <ErrorBoundary fallback={<p className="empty">The measurements couldn't be displayed.</p>}>
-                  <PatternSummary
-                    summaries={activeMockup.summaries}
-                    sizeOrder={sizeLabels}
-                    activeSize={activeSizeLabel}
-                    onSize={(l) => {
-                      setActiveSizeLabel(l);
-                      setFocusIdx(0);
-                    }}
-                  />
-                </ErrorBoundary>
-              )}
-            </div>
-
             {activePieces && (
-              <section aria-labelledby="pieces-heading">
+              <section className="card" aria-labelledby="pieces-heading">
                 <h3 id="pieces-heading" className="ps-heading">
-                  Pieces, size {activeSizeLabel} <span className="ps-local">{activePieces.length} pieces · pick one for its cutting notes</span>
+                  Pieces, size {activeSizeLabel} <span className="ps-local">pick one of the {activePieces.length} for its cutting notes</span>
                 </h3>
                 <div className="piece-grid">
                   {activePieces.map((p, i) => (
@@ -1273,6 +1307,21 @@ export default function OrderDetailView({ orderId, onBack }) {
                 )}
               </section>
             )}
+              </div>
+              {activeMockup.summaries && (
+                <ErrorBoundary fallback={<p className="empty">The measurements couldn't be displayed.</p>}>
+                  <PatternSummary
+                    summaries={activeMockup.summaries}
+                    sizeOrder={sizeLabels}
+                    activeSize={activeSizeLabel}
+                    onSize={(l) => {
+                      setActiveSizeLabel(l);
+                      setFocusIdx(0);
+                    }}
+                  />
+                </ErrorBoundary>
+              )}
+            </div>
           </section>
         )}
 
@@ -1302,7 +1351,7 @@ export default function OrderDetailView({ orderId, onBack }) {
                   Sends every garment's pieces, one by one, to the Cutting Layout to arrange by hand. For a whole order the cutting plan above is faster and wastes less.
                 </p>
                 {sentFabricCounts && (
-                  <p className="mono" style={{ fontSize: 11.5, color: "var(--text-3)", margin: "6px 0 0" }}>
+                  <p className="note" style={{ margin: "6px 0 0" }}>
                     Sent {sentFabricCounts.main} main-fabric piece{sentFabricCounts.main === 1 ? "" : "s"}
                     {Object.keys(sentFabricCounts).length > 1
                       ? `, and ${Object.entries(sentFabricCounts).filter(([k]) => k !== "main").reduce((n, [, v]) => n + v, 0)} in ${Object.keys(sentFabricCounts).length - 1} other fabric${Object.keys(sentFabricCounts).length > 2 ? "s" : ""}`

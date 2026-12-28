@@ -11,10 +11,11 @@ export default function GarmentTypePicker({ value, onChange }) {
         <button
           key={g.value}
           type="button"
+          aria-pressed={value === g.value}
           className={value === g.value ? "garment-type-card active" : "garment-type-card"}
           onClick={() => onChange(g.value)}
         >
-          <GarmentIcon type={g.value} />
+          <GarmentIcon type={g.value} size={44} />
           <span className="garment-type-label">{g.label}</span>
           <span className="garment-type-hint">{g.hint}</span>
         </button>

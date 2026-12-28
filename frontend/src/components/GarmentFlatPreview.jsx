@@ -140,7 +140,17 @@ function keepInside(el) {
   el.style.setProperty("--nudge", `${Math.round(dx)}px`);
 }
 
-function ViewPanel({ title, viewKey, layout, color, secondaryColor, accent, pattern, patternPrefix, pxPerCm, zoom, onItemDrag, onCanvasClick, onCanvasDrop, selectedId, onSelect, onItemResize, toolbarFor }) {
+// The drawing area a view needs, in cm: the garment and its margins.
+function viewSize({ width, height, topPadding }) {
+  const marginSide = Math.max(width * 0.08, 3);
+  const marginTop = Math.max(topPadding + 6, height * 0.1);
+  const marginBottom = Math.max(height * 0.05, 8);
+  return { marginTop, viewW: width * 2 + marginSide * 2, viewH: height + marginTop + marginBottom };
+}
+
+// fitTo is the biggest view shown beside this one ({ viewW, viewH }): every
+// view is drawn to its scale, so the front, back and sleeves compare.
+function ViewPanel({ title, viewKey, layout, color, secondaryColor, accent, pattern, patternPrefix, pxPerCm, zoom, fitTo, onItemDrag, onCanvasClick, onCanvasDrop, selectedId, onSelect, onItemResize, toolbarFor }) {
   const svgRef = useRef(null);
   if (!layout) {
     return (
@@ -149,12 +159,9 @@ function ViewPanel({ title, viewKey, layout, color, secondaryColor, accent, patt
       </div>
     );
   }
-  const { items, segments, width, height, topPadding } = layout;
-  const marginSide = Math.max(width * 0.08, 3);
-  const marginTop = Math.max(topPadding + 6, height * 0.1);
-  const marginBottom = Math.max(height * 0.05, 8);
-  const viewW = width * 2 + marginSide * 2;
-  const viewH = height + marginTop + marginBottom;
+  const { items, segments, width, height } = layout;
+  const { marginTop, viewW, viewH } = viewSize(layout);
+  const fit = fitTo || { viewW, viewH };
   const originX = viewW / 2;
   const originY = marginTop;
   const stroke = lineInk(color);
@@ -375,7 +382,7 @@ function ViewPanel({ title, viewKey, layout, color, secondaryColor, accent, patt
             y={item.y + item.height / 2}
             fontSize={size}
             fontWeight={700}
-            fontFamily="'Space Grotesk', Arial, sans-serif"
+            fontFamily="Sora, Arial, sans-serif"
             textAnchor="middle"
             dominantBaseline="central"
             fill={luminance(color) > 0.45 ? "#1f2a44" : "#f4f1e8"}
@@ -463,7 +470,8 @@ function ViewPanel({ title, viewKey, layout, color, secondaryColor, accent, patt
   }
 
   return (
-    <div className="flat-view" style={zoom ? { width: `${zoom}%`, flex: "0 0 auto" } : undefined}>
+    // At 100% the biggest view fits its column and the height --drawing-h leaves it.
+    <div className="flat-view" style={zoom ? { width: `calc(min(${((100 * viewW) / fit.viewW).toFixed(2)}%, var(--drawing-h, 100vh) * ${(viewW / fit.viewH).toFixed(4)}) * ${zoom / 100})`, flex: "0 0 auto" } : undefined}>
       <div className="flat-svg-wrap" style={zoom ? { width: "100%" } : undefined}>
       <svg
         ref={svgRef}
@@ -581,9 +589,9 @@ export default function GarmentFlatPreview({ pieces, accessories = [], gender, d
   const { kind, front, back, left, right } = pieces?.length ? layoutGarmentViews(pieces, { accessories, gender, dartPosition, sleeveStyle, collarStyle, merchItem, sides: showSides }) : {};
   const pxPerCm = 5;
 
-  // Sleeve drawings are narrower than the shirt's; keep the same scale as the front.
-  const viewWidth = (l) => l.width * 2 + Math.max(l.width * 0.08, 3) * 2;
-  const sideZoom = (l) => (zoom && front && l ? (zoom * viewWidth(l)) / viewWidth(front) : zoom);
+  // One scale for every view, set by the biggest of the front and back.
+  const mainSizes = [front, back].filter(Boolean).map(viewSize);
+  const fitTo = mainSizes.length ? { viewW: Math.max(...mainSizes.map((v) => v.viewW)), viewH: Math.max(...mainSizes.map((v) => v.viewH)) } : undefined;
   const hasDraggable = [front, back, left, right].some((v) => v?.items?.some((i) => DRAGGABLE_CATEGORIES.has(i.category) && i.fraction && i.half !== "mirror"));
 
   // The picked extra, and the drawing its tools show on: the first shown one it is on.
@@ -809,6 +817,7 @@ export default function GarmentFlatPreview({ pieces, accessories = [], gender, d
             toolbarFor={toolbarView === "front" ? toolbarFor : undefined}
             pxPerCm={pxPerCm}
             zoom={zoom}
+            fitTo={fitTo}
             onItemDrag={readOnly ? undefined : onDragAccessory}
             onCanvasClick={readOnly ? undefined : handleCanvasClick}
             onCanvasDrop={!readOnly && (onDropAccessory || onLogoFile) ? handleDrop : undefined}
@@ -830,6 +839,7 @@ export default function GarmentFlatPreview({ pieces, accessories = [], gender, d
             toolbarFor={toolbarView === "back" ? toolbarFor : undefined}
             pxPerCm={pxPerCm}
             zoom={zoom}
+            fitTo={fitTo}
             onItemDrag={readOnly ? undefined : onDragAccessory}
             onCanvasClick={readOnly ? undefined : handleCanvasClick}
             onCanvasDrop={!readOnly && (onDropAccessory || onLogoFile) ? handleDrop : undefined}
@@ -850,7 +860,8 @@ export default function GarmentFlatPreview({ pieces, accessories = [], gender, d
             onItemResize={readOnly || !onUpdateAccessory ? undefined : resizeExtra}
             toolbarFor={toolbarView === "left" ? toolbarFor : undefined}
             pxPerCm={pxPerCm}
-            zoom={left && sideZoom(left)}
+            zoom={zoom}
+            fitTo={fitTo}
             onItemDrag={readOnly ? undefined : onDragAccessory}
             onCanvasClick={readOnly ? undefined : handleCanvasClick}
             onCanvasDrop={!readOnly && (onDropAccessory || onLogoFile) ? handleDrop : undefined}
@@ -871,7 +882,8 @@ export default function GarmentFlatPreview({ pieces, accessories = [], gender, d
             onItemResize={readOnly || !onUpdateAccessory ? undefined : resizeExtra}
             toolbarFor={toolbarView === "right" ? toolbarFor : undefined}
             pxPerCm={pxPerCm}
-            zoom={right && sideZoom(right)}
+            zoom={zoom}
+            fitTo={fitTo}
             onItemDrag={readOnly ? undefined : onDragAccessory}
             onCanvasClick={readOnly ? undefined : handleCanvasClick}
             onCanvasDrop={!readOnly && (onDropAccessory || onLogoFile) ? handleDrop : undefined}

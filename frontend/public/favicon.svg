@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="cloth" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0" stop-color="#4c98a1"/><stop offset="1" stop-color="#2c5e64"/>
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d3ec"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#23272a"/>
+  <rect width="512" height="512" rx="112" fill="#2d3a6b"/>
   <g transform="translate(256 261.92) scale(11.84) translate(-18 -20)" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M17 6 L11 10 L8 8 L2 12 L5 17 L8 15 L8 34 L28 34 L28 15 L31 17 L34 12 L28 8 L25 10 Z" fill="url(#cloth)" stroke="#faf7f0" stroke-width="1.1"/>
-    <path d="M15.2 6.6 Q18 5.6 20.8 6.6 L18 9.2 Z" fill="#1b1f21"/>
-    <path d="M16.6 6.1 L13.6 10.6 L18 13 Z" fill="#faf7f0" stroke="#faf7f0" stroke-width="0.6"/>
-    <path d="M19.4 6.1 L22.4 10.6 L18 13 Z" fill="#faf7f0" stroke="#faf7f0" stroke-width="0.6"/>
-    <path d="M18 13 L18 33" stroke="#d8cba8" stroke-width="0.7" fill="none"/>
-    <circle cx="18" cy="17.5" r="0.75" fill="#d8cba8"/><circle cx="18" cy="22.5" r="0.75" fill="#d8cba8"/><circle cx="18" cy="27.5" r="0.75" fill="#d8cba8"/>
+    <path d="M17 6 L11 10 L8 8 L2 12 L5 17 L8 15 L8 34 L28 34 L28 15 L31 17 L34 12 L28 8 L25 10 Z" fill="url(#cloth)" stroke="#131a32" stroke-width="1.1"/>
+    <path d="M15.2 6.6 Q18 5.6 20.8 6.6 L18 9.2 Z" fill="#131a32"/>
+    <path d="M16.6 6.1 L13.6 10.6 L18 13 Z" fill="#f5a50b" stroke="#f5a50b" stroke-width="0.6"/>
+    <path d="M19.4 6.1 L22.4 10.6 L18 13 Z" fill="#f5a50b" stroke="#f5a50b" stroke-width="0.6"/>
+    <path d="M18 13 L18 33" stroke="#2d3a6b" stroke-width="0.7" fill="none"/>
+    <circle cx="18" cy="17.5" r="0.75" fill="#2d3a6b"/><circle cx="18" cy="22.5" r="0.75" fill="#2d3a6b"/><circle cx="18" cy="27.5" r="0.75" fill="#2d3a6b"/>
   </g>
 </svg>
